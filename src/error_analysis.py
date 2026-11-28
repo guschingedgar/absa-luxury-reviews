@@ -188,7 +188,8 @@ def summarize(reviewed: Path, out_dir: Path) -> None:
     by_whom = errors.loc[errors["category"] != errors["draft_category"], "reviewed_by"].replace("", "unknown")
     who = ", ".join(f"{count} by {name}" for name, count in by_whom.value_counts().items()) or "none"
     lines = [f"# Error analysis ({len(errors)} errors, final model)", "",
-             f"Draft categories (simple rules) changed in review: {changed} of {len(errors)} ({who}).", "",
+             f"Draft categories (simple rules) changed in review: {changed} of {len(errors)} ({who}).",
+             _author_check(errors), "",
              table.to_markdown(), "", "## Examples", ""]
     for category, group in errors.groupby("category"):
         lines.append(f"### {category} ({len(group)})")
@@ -200,6 +201,15 @@ def summarize(reviewed: Path, out_dir: Path) -> None:
     _chart(table.drop(index="total").drop(columns="total"), out_dir / "error_categories.png")
     print(table)
     print(f"\nWritten to {out_dir}: error_counts.csv, error_analysis.md, error_categories.png")
+
+
+def _author_check(errors) -> str:
+    """One line saying whether the author checked the changed categories."""
+    if "checked_by_author" not in errors.columns or not (errors["checked_by_author"] != "").any():
+        return "The changed categories have not been checked by the author yet."
+    answers = errors.loc[errors["checked_by_author"] != "", "checked_by_author"]
+    agreed = int((answers == "yes").sum())
+    return f"The author checked the {len(answers)} changed categories and agreed with {agreed}."
 
 
 def _chart(counts, path: Path) -> None:

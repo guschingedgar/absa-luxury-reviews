@@ -1,6 +1,7 @@
 # Error analysis (142 errors, final model)
 
 Draft categories (simple rules) changed in review: 51 of 142 (51 by LLM).
+The author checked the 51 changed categories and agreed with 51.
 
 | category                                    |   laptops |   premium fashion |   restaurants |   total |
 |:--------------------------------------------|----------:|------------------:|--------------:|--------:|

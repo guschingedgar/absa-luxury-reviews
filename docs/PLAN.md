@@ -25,7 +25,7 @@ The report is written incrementally, one section per week.
 - [x] 5 seeds per setting, mean ± std, significance tests (sections 11–12)
 - [x] Error analysis script (src/error_analysis.py): split wrong sentences into individual errors, draft categories
 - [x] 142 errors exported (45 laptops, 45 restaurants, 52 premium fashion); rule-based draft, second pass by an LLM (51 changed, with reasons): data/errors/errors_reviewed.csv, docs/error_analysis/
-- [ ] Author checks the 51 changed categories
+- [x] Author checked the 51 changed categories (agreed with all 51)
 - [ ] Report: Related Work (10+ papers), Experiments, Error Analysis
 
 ## Week 3 — Luxury reviews, demo, delivery
