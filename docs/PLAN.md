@@ -27,8 +27,10 @@ The report is written incrementally, one section per week.
 - [ ] Report: Related Work (10+ papers), Experiments, Error Analysis
 
 ## Week 3 — Luxury reviews, demo, delivery
-- [ ] Get luxury / fashion reviews, run the best model, aggregate per aspect
-- [ ] Optional but strong: hand-label ~100 luxury sentences → out-of-domain F1
+- [x] Final model config (RoBERTa, laptops + restaurants): configs/final.yaml
+- [x] Predictor (src/inference.py) and premium fashion pipeline (src/luxury.py): Amazon Reviews 2023, Amazon_Fashion, products ≥ $150
+- [ ] Run `src.luxury prepare` on Colab, label ~100 sentences (docs/annotation_guidelines.md)
+- [ ] Run `src.luxury evaluate` and `src.luxury analyze` with the final model
 - [ ] Streamlit demo (checklist at the top of app.py)
 - [ ] Docker build tested
 - [ ] Report: Discussion, Conclusion, Abstract → export report.pdf
@@ -40,6 +42,7 @@ The report is written incrementally, one section per week.
 - 2026-11-28 — Project 7 chosen, solo. Train/eval on SemEval-2014; luxury/fashion reviews for the out-of-domain demo.
 - 2026-11-28 — `conflict` aspects removed (standard in the literature).
 - 2026-11-28 — Joint model: sentiment from the mean of the span's piece vectors; trained on gold spans, predicts on found spans; best epoch chosen on validation end-to-end F1.
+- 2026-11-28 — Out-of-domain data: Amazon Reviews 2023 (Hou et al., 2024), Amazon_Fashion category, products priced ≥ $150 as a proxy for premium fashion.
 - 2026-11-28 — Ablations 2 and 3 run on the pipeline model.
 - 2026-11-28 — Sub-word alignment: label the first piece of each word, -100 on the rest (standard choice).
 
