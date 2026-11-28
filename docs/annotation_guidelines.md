@@ -51,7 +51,8 @@ reviewer gives an opinion about**.
 - Source: 120 sentences sampled by `python -m src.luxury prepare` (seed 42) from premium
   fashion reviews (Amazon Reviews 2023, Amazon_Fashion, products ≥ $150), one sentence per review.
 - Pre-annotation: an LLM drafted labels following these guidelines and flagged 24 debatable cases.
-- Review: the author reviewed the draft, removed 2 non-English (Spanish) sentences and kept
-  the remaining labels.
-- Result: 118 sentences, 45 with at least one aspect, 58 aspects
+- Review: the author reviewed the draft, removed 2 non-English (Spanish) sentences and
+  corrected 1 inconsistent label ("Beautiful and very good quality." → `quality=positive`,
+  to match the other "quality" sentences).
+- Result: 118 sentences, 46 with at least one aspect, 59 aspects
   (`data/luxury/annotation.csv`).
