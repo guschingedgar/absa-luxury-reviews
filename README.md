@@ -84,16 +84,22 @@ All numbers are reported as mean ± std over 5 seeds, with significance tests. *
 ## Demo
 
 ```bash
+MODEL_DIR=outputs/final_pipeline_roberta_both/seed_42 \
+LUXURY_SUMMARY=outputs/luxury/analysis/luxury_aspect_summary.csv \
 streamlit run app.py
 ```
 
-*(screenshot + short description to add)*
+Four tabs: analyse one review (aspects highlighted with sentiment and confidence, inference time,
+model size), analyse a CSV file of reviews (opinion summary per aspect, downloadable), premium
+fashion insights (results on 10,434 review sentences), and model information.
+
+*(screenshot to add)*
 
 ## Docker
 
 ```bash
 docker build -t absa-demo .
-docker run -p 8501:8501 -v $(pwd)/outputs:/app/outputs absa-demo
+docker run -p 8501:8501 -v /path/to/final_pipeline_roberta_both/seed_42:/app/model absa-demo
 ```
 
 Then open http://localhost:8501.
