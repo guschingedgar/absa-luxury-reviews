@@ -8,10 +8,10 @@ Rule: write the report **as you go**, one section per week. Week 3 is already fu
 - [x] Preprocessing: XML → tokens + BIO tags + aspect pairs (with tests)
 - [x] Metrics: extraction F1, sentiment accuracy/macro-F1, pair F1 (with tests)
 - [ ] Run `notebooks/exploration.ipynb`, write down observations
-- [ ] Write `AspectExtractor` (models/baseline.py) + sub-word label alignment
-- [ ] Write `AspectSentimentClassifier`
+- [x] Write `AspectExtractor` (models/baseline.py) + sub-word label alignment (src/data.py)
+- [x] Write `AspectSentimentClassifier`
 - [ ] Write the training loop (src/training.py), first real F1 scores on laptops
-- [ ] Un-skip the forward-pass tests in tests/test_model.py
+- [x] Un-skip the forward-pass tests in tests/test_model.py
 - [ ] Report: Introduction + Methodology (dataset, preprocessing)
 
 ## Week 2 — Joint model, ablations, error analysis
@@ -36,3 +36,4 @@ Rule: write the report **as you go**, one section per week. Week 3 is already fu
 ## Decisions log
 - 2026-11-28 — Project 7 chosen, solo. Train/eval on SemEval-2014; luxury/fashion reviews for the out-of-domain demo.
 - 2026-11-28 — `conflict` aspects removed (standard in the literature).
+- 2026-11-28 — Sub-word alignment: label the first piece of each word, -100 on the rest (standard choice).

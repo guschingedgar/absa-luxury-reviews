@@ -6,6 +6,7 @@ import random
 
 import numpy as np
 import torch
+from transformers import AutoModel, PretrainedConfig, PreTrainedModel
 
 
 def set_seed(seed: int) -> None:
@@ -24,3 +25,14 @@ def get_device() -> torch.device:
 def count_parameters(model: torch.nn.Module) -> int:
     """Number of trainable parameters (shown in the demo, as the brief asks)."""
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+def load_encoder(encoder: str | PretrainedConfig) -> PreTrainedModel:
+    """Load a pre-trained encoder by name (e.g. "bert-base-uncased").
+
+    Passing a config instead builds a randomly initialised encoder with no
+    download, which is what the unit tests use.
+    """
+    if isinstance(encoder, PretrainedConfig):
+        return AutoModel.from_config(encoder)
+    return AutoModel.from_pretrained(encoder)

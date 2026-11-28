@@ -1,40 +1,59 @@
 """Forward-pass tests for the models (required by the brief).
 
-They are skipped until the models in models/ are implemented. When you write a
-model, remove the skip and check the output shapes.
+They use a tiny random BERT built from a config, so they need no download.
 """
 
 import pytest
 
 torch = pytest.importorskip("torch")
 
-ENCODER = "prajjwal1/bert-tiny"  # tiny BERT so tests run in seconds on a CPU
 
-
-@pytest.mark.skip(reason="AspectExtractor not implemented yet (week 1)")
-def test_aspect_extractor_output_shape():
+def test_aspect_extractor_output_shape(tiny_config):
     from models.baseline import AspectExtractor
 
-    model = AspectExtractor(ENCODER)
-    ids = torch.randint(0, 1000, (2, 12))
+    model = AspectExtractor(tiny_config)
+    ids = torch.randint(0, tiny_config.vocab_size, (2, 12))
     logits = model(ids, torch.ones_like(ids))
-    assert logits.shape == (2, 12, 3)
+    assert logits.shape == (2, 12, 3)  # one score per BIO label, for every piece
 
 
-@pytest.mark.skip(reason="AspectSentimentClassifier not implemented yet (week 1)")
-def test_sentiment_classifier_output_shape():
+def test_sentiment_classifier_output_shape(tiny_config):
     from models.baseline import AspectSentimentClassifier
 
-    model = AspectSentimentClassifier(ENCODER)
-    ids = torch.randint(0, 1000, (2, 12))
-    assert model(ids, torch.ones_like(ids)).shape == (2, 3)
+    model = AspectSentimentClassifier(tiny_config)
+    ids = torch.randint(0, tiny_config.vocab_size, (2, 12))
+    assert model(ids, torch.ones_like(ids)).shape == (2, 3)  # one score per polarity
+
+
+def test_extractor_can_learn_one_batch(tiny_config):
+    """Sanity check: a few training steps on one batch must lower the loss."""
+    from models.baseline import AspectExtractor
+    from src.data import IGNORE
+
+    torch.manual_seed(0)
+    model = AspectExtractor(tiny_config)
+    ids = torch.randint(5, tiny_config.vocab_size, (4, 8))
+    labels = torch.randint(0, 3, (4, 8))
+    labels[:, 0] = IGNORE
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    loss_fn = torch.nn.CrossEntropyLoss(ignore_index=IGNORE)
+
+    losses = []
+    for _ in range(30):
+        logits = model(ids, torch.ones_like(ids))
+        loss = loss_fn(logits.reshape(-1, 3), labels.reshape(-1))
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        losses.append(loss.item())
+    assert losses[-1] < losses[0]
 
 
 @pytest.mark.skip(reason="JointABSA not implemented yet (week 2)")
-def test_joint_model_returns_both_heads():
+def test_joint_model_returns_both_heads(tiny_config):
     from models.advanced import JointABSA
 
-    model = JointABSA(ENCODER)
-    ids = torch.randint(0, 1000, (2, 12))
+    model = JointABSA(tiny_config)
+    ids = torch.randint(0, tiny_config.vocab_size, (2, 12))
     out = model(ids, torch.ones_like(ids))
     assert set(out) == {"bio_logits", "sentiment_logits"}
