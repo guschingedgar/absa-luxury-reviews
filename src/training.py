@@ -1,16 +1,18 @@
-"""Train and evaluate the pipeline model (highlighter + judge).
+"""Train and evaluate one model: the pipeline or the joint model.
 
 What one run does:
 1. Load the training sentences and keep 10% aside as a validation set.
-2. Train the highlighter (AspectExtractor), keep its best epoch on validation.
-3. Train the judge (AspectSentimentClassifier), keep its best epoch on validation.
-4. Test both on the untouched test set of each domain, with the 3 metrics.
-5. Save metrics.json (scores + training history) and predictions.jsonl
+2. Train the model(s), keeping the best epoch on validation:
+   - pipeline: first the highlighter (AspectExtractor), then the judge
+     (AspectSentimentClassifier), each trained on its own;
+   - joint: one model (JointABSA) trained on both jobs at once.
+3. Test on the untouched test set of each domain, with the 3 metrics.
+4. Save metrics.json (scores + training history) and predictions_<domain>.jsonl
    (every test sentence with gold and predicted aspects, for the error analysis).
 
 Usage:
     python -m src.training --config configs/config.yaml
-    python -m src.training --config configs/config.yaml --seed 13 --save-model
+    python -m src.training --config configs/experiments/joint_bert_laptops.yaml --seed 13
     python -m src.training --config configs/config.yaml --limit 64 --epochs 1   # quick check
 """
 
@@ -27,8 +29,9 @@ import torch
 import yaml
 from torch import nn
 from torch.utils.data import DataLoader
-from transformers import AutoTokenizer, get_linear_schedule_with_warmup
+from transformers import get_linear_schedule_with_warmup
 
+from models.advanced import JointABSA
 from models.baseline import AspectExtractor, AspectSentimentClassifier
 from models.utils import count_parameters, get_device, set_seed
 from src.data import (
@@ -36,10 +39,16 @@ from src.data import (
     IGNORE,
     POL2ID,
     ExtractionDataset,
+    JointDataset,
     SentimentDataset,
+    char_to_word_span,
     first_piece_positions,
     load_jsonl,
     pad_batch,
+    pad_joint_batch,
+    to_joint_examples,
+    tokenizer_for,
+    word_span_to_pieces,
 )
 from src.evaluation import bio_to_spans, extraction_f1, pair_f1, sentiment_scores
 from src.preprocessing import tokenize_with_offsets
@@ -48,7 +57,7 @@ from src.preprocessing import tokenize_with_offsets
 ID2BIO = {i: label for label, i in BIO2ID.items()}
 ID2POL = {i: label for label, i in POL2ID.items()}
 
-Span = tuple[int, int]
+loss_fn = nn.CrossEntropyLoss(ignore_index=IGNORE)  # positions marked -100 are not graded
 
 
 # ---------------------------------------------------------------- data loading
@@ -82,13 +91,14 @@ def sentence_id(asc_example: dict) -> str:
     return asc_example["id"].rsplit("_", 1)[0]
 
 
-def split_train_val(
-    ate: list[dict], asc: list[dict], val_fraction: float, seed: int
-) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+def split_train_val(ate: list[dict], asc: list[dict], val_fraction: float, seed: int):
     """Hold out a fraction of the training SENTENCES for validation.
 
     We split by sentence, so an aspect example never ends up in validation while
     another aspect of the same sentence is in training (that would be cheating).
+
+    Returns:
+        ate_train, ate_val, asc_train, asc_val
     """
     ids = [ex["id"] for ex in ate]
     random.Random(seed).shuffle(ids)
@@ -104,23 +114,22 @@ def split_train_val(
 # ---------------------------------------------------------------- training
 
 
-def train_model(model, train_dataset, evaluate_fn, cfg: dict, device, pad_token_id: int):
-    """Generic training loop, used for both the highlighter and the judge.
+def train_model(model, dataset, collate_fn, compute_loss, evaluate_fn, cfg: dict, device):
+    """Generic training loop, used for all three models.
 
-    After each epoch, `evaluate_fn(model)` returns a validation score (higher is
-    better). We keep a copy of the weights from the best epoch and reload them
-    at the end, so a model that got worse in the last epochs is not kept.
+    Args:
+        compute_loss: function(model, batch) -> loss for one batch.
+        evaluate_fn: function(model) -> validation score (higher is better).
+
+    After each epoch we compute the validation score and keep a copy of the
+    weights from the best epoch, which are reloaded at the end. So a model that
+    got worse in its last epochs (overfitting) is not kept.
 
     Returns:
         The model with its best weights, and the per-epoch history.
     """
     settings = cfg["training"]
-    loader = DataLoader(
-        train_dataset,
-        batch_size=settings["batch_size"],
-        shuffle=True,
-        collate_fn=lambda batch: pad_batch(batch, pad_token_id),
-    )
+    loader = DataLoader(dataset, batch_size=settings["batch_size"], shuffle=True, collate_fn=collate_fn)
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=float(settings["learning_rate"]),
@@ -131,7 +140,6 @@ def train_model(model, train_dataset, evaluate_fn, cfg: dict, device, pad_token_
     scheduler = get_linear_schedule_with_warmup(
         optimizer, int(settings["warmup_ratio"] * total_steps), total_steps
     )
-    loss_fn = nn.CrossEntropyLoss(ignore_index=IGNORE)  # positions marked -100 are not graded
 
     model.to(device)
     best_score, best_weights, history = -1.0, None, []
@@ -141,10 +149,7 @@ def train_model(model, train_dataset, evaluate_fn, cfg: dict, device, pad_token_
         total_loss = 0.0
         for batch in loader:
             batch = {name: tensor.to(device) for name, tensor in batch.items()}
-            logits = model(batch["input_ids"], batch["attention_mask"])
-            # Flatten so the same line works for both models:
-            # highlighter (batch, pieces, 3) -> (batch*pieces, 3); judge (batch, 3) stays as is
-            loss = loss_fn(logits.reshape(-1, logits.size(-1)), batch["labels"].reshape(-1))
+            loss = compute_loss(model, batch)
 
             optimizer.zero_grad()
             loss.backward()
@@ -165,94 +170,133 @@ def train_model(model, train_dataset, evaluate_fn, cfg: dict, device, pad_token_
     return model, history
 
 
+def classification_loss(model, batch) -> torch.Tensor:
+    """Loss for the pipeline models.
+
+    Flattening makes the same line work for both: the highlighter's
+    (batch, pieces, 3) becomes (batch*pieces, 3); the judge's (batch, 3) stays as is.
+    """
+    logits = model(batch["input_ids"], batch["attention_mask"])
+    return loss_fn(logits.reshape(-1, logits.size(-1)), batch["labels"].reshape(-1))
+
+
+def make_joint_loss(sentiment_weight: float):
+    """Loss for the joint model: tagging loss + weight * sentiment loss."""
+
+    def joint_loss(model, batch) -> torch.Tensor:
+        out = model(batch["input_ids"], batch["attention_mask"], batch["spans"])
+        tagging = loss_fn(out["bio_logits"].reshape(-1, 3), batch["labels"].reshape(-1))
+        if len(batch["span_labels"]) == 0:  # no aspect in this batch
+            return tagging
+        sentiment = loss_fn(out["sentiment_logits"], batch["span_labels"])
+        return tagging + sentiment_weight * sentiment
+
+    return joint_loss
+
+
 # ---------------------------------------------------------------- prediction
 
 
-@torch.no_grad()
-def predict_tags(model, examples, tokenizer, device, max_length: int, batch_size: int = 32):
-    """Predict one BIO tag per WORD for each sentence.
+def batches(dataset, collate_fn, batch_size: int = 32):
+    """Yield (indices, padded batch) over a dataset, in order."""
+    for start in range(0, len(dataset), batch_size):
+        indices = list(range(start, min(start + batch_size, len(dataset))))
+        yield indices, collate_fn([dataset[i] for i in indices])
 
-    The model gives a label for every piece; we read it on the first piece of
-    each word only (the same rule used for training).
+
+def tags_from_pieces(best_labels: torch.Tensor, word_ids: list, n_words: int) -> list[str]:
+    """Read one BIO tag per word, from the first piece of each word.
+
+    Words cut off because the sentence was too long get "O".
     """
+    tags = [ID2BIO[best_labels[p].item()] for p in first_piece_positions(word_ids)]
+    return tags + ["O"] * (n_words - len(tags))
+
+
+@torch.no_grad()
+def predict_tags(model, examples, tokenizer, device, max_length: int) -> list[list[str]]:
+    """Pipeline highlighter: one BIO tag per word for each sentence."""
     dataset = ExtractionDataset(examples, tokenizer, max_length)
     model.eval()
     predictions = []
-    for start in range(0, len(dataset), batch_size):
-        indices = range(start, min(start + batch_size, len(dataset)))
-        batch = pad_batch([dataset[i] for i in indices], tokenizer.pad_token_id)
-        logits = model(batch["input_ids"].to(device), batch["attention_mask"].to(device))
-        best_labels = logits.argmax(dim=-1).cpu()
-
+    for indices, batch in batches(dataset, lambda b: pad_batch(b, tokenizer.pad_token_id)):
+        best = model(batch["input_ids"].to(device), batch["attention_mask"].to(device)).argmax(-1).cpu()
         for row, i in enumerate(indices):
-            positions = first_piece_positions(dataset.encodings.word_ids(i))
-            tags = [ID2BIO[best_labels[row, p].item()] for p in positions]
-            # Words cut off because the sentence was too long get "O"
-            tags += ["O"] * (len(examples[i]["tokens"]) - len(tags))
-            predictions.append(tags)
+            predictions.append(tags_from_pieces(best[row], dataset.encodings.word_ids(i), len(examples[i]["tokens"])))
     return predictions
 
 
 @torch.no_grad()
-def predict_polarities(model, examples, tokenizer, device, max_length: int, batch_size: int = 32):
-    """Predict positive / negative / neutral for each (sentence, aspect) example."""
+def predict_polarities(model, examples, tokenizer, device, max_length: int) -> list[str]:
+    """Pipeline judge: positive / negative / neutral for each (sentence, aspect) example."""
     if not examples:
         return []
     dataset = SentimentDataset(examples, tokenizer, max_length)
     model.eval()
     predictions = []
-    for start in range(0, len(dataset), batch_size):
-        indices = range(start, min(start + batch_size, len(dataset)))
-        batch = pad_batch([dataset[i] for i in indices], tokenizer.pad_token_id)
+    for _, batch in batches(dataset, lambda b: pad_batch(b, tokenizer.pad_token_id)):
         logits = model(batch["input_ids"].to(device), batch["attention_mask"].to(device))
-        predictions += [ID2POL[label] for label in logits.argmax(dim=-1).tolist()]
+        predictions += [ID2POL[label] for label in logits.argmax(-1).tolist()]
     return predictions
+
+
+@torch.no_grad()
+def predict_joint(model, examples, tokenizer, device, max_length: int):
+    """Joint model: tags, polarities of the correct aspects, and predicted pairs.
+
+    The encoder runs once per batch; both heads read the same vectors.
+
+    Returns:
+        pred_tags: one BIO tag list per sentence.
+        gold_polarities, pred_polarities: for the correct aspects (sentiment metric).
+        pred_pairs: {sentence id: {((first word, last word + 1), polarity), ...}}.
+    """
+    dataset = JointDataset(examples, tokenizer, max_length)
+    model.eval()
+    pred_tags, gold_polarities, pred_polarities = [], [], []
+    pred_pairs = {ex["id"]: set() for ex in examples}
+
+    for indices, batch in batches(dataset, lambda b: pad_joint_batch(b, tokenizer.pad_token_id)):
+        hidden = model.encode(batch["input_ids"].to(device), batch["attention_mask"].to(device))
+        best = model.tag(hidden).argmax(-1).cpu()
+
+        # Sentiment of the CORRECT aspects (same metric as the pipeline judge)
+        gold_scores = model.classify_spans(hidden, batch["spans"])
+        gold_polarities += [ID2POL[label] for label in batch["span_labels"].tolist()]
+        pred_polarities += [ID2POL[label] for label in gold_scores.argmax(-1).tolist()]
+
+        # Sentiment of the aspects the tagging head FOUND (end-to-end)
+        found_spans, found_owners = [], []
+        for row, i in enumerate(indices):
+            word_ids = dataset.encodings.word_ids(i)
+            tags = tags_from_pieces(best[row], word_ids, len(examples[i]["tokens"]))
+            pred_tags.append(tags)
+            for start, end in bio_to_spans(tags):
+                pieces = word_span_to_pieces(word_ids, start, end)
+                if pieces is not None:
+                    found_spans.append((row, *pieces))
+                    found_owners.append((examples[i]["id"], (start, end)))
+        if found_spans:
+            scores = model.classify_spans(hidden, torch.tensor(found_spans))
+            for (sid, span), label in zip(found_owners, scores.argmax(-1).tolist()):
+                pred_pairs[sid].add((span, ID2POL[label]))
+
+    return pred_tags, gold_polarities, pred_polarities, pred_pairs
 
 
 # ---------------------------------------------------------------- evaluation
 
 
-def char_to_word_span(text: str, start: int, end: int) -> Span:
-    """Convert a character span into a word span (start word, end word exclusive)."""
-    words = tokenize_with_offsets(text)
-    inside = [i for i, (_, s, e) in enumerate(words) if s < end and e > start]
-    return inside[0], inside[-1] + 1
-
-
-def evaluate_pipeline(extractor, classifier, ate, asc, tokenizer, device, max_length):
-    """Score the full pipeline on a test set.
-
-    Returns:
-        results: the 3 metrics (extraction, sentiment with gold aspects, end-to-end).
-        rows: one row per sentence with gold and predicted aspects (for error analysis).
-    """
-    # 1) Highlighter alone
-    pred_tags = predict_tags(extractor, ate, tokenizer, device, max_length)
-    results = {"extraction": extraction_f1([ex["tags"] for ex in ate], pred_tags)}
-
-    # 2) Judge alone, given the correct aspects
-    gold_polarities = [ex["label"] for ex in asc]
-    pred_polarities = predict_polarities(classifier, asc, tokenizer, device, max_length)
-    results["sentiment"] = sentiment_scores(gold_polarities, pred_polarities)
-
-    # 3) Full pipeline: the judge rates the aspects the highlighter found
-    found = []
-    for ex, tags in zip(ate, pred_tags):
-        words = tokenize_with_offsets(ex["text"])
-        for start, end in bio_to_spans(tags):
-            aspect_text = ex["text"][words[start][1] : words[end - 1][2]]
-            found.append({"sentence": ex["id"], "span": (start, end), "text": ex["text"], "aspect": aspect_text})
-    found_polarities = predict_polarities(classifier, found, tokenizer, device, max_length)
+def score_predictions(ate, asc, pred_tags, gold_polarities, pred_polarities, pred_pairs):
+    """Compute the 3 metrics and the per-sentence rows, the same way for both models."""
+    results = {
+        "extraction": extraction_f1([ex["tags"] for ex in ate], pred_tags),
+        "sentiment": sentiment_scores(gold_polarities, pred_polarities),
+    }
 
     gold_pairs = {ex["id"]: set() for ex in ate}
     for ex in asc:
-        span = char_to_word_span(ex["text"], ex["start"], ex["end"])
-        gold_pairs[sentence_id(ex)].add((span, ex["label"]))
-
-    pred_pairs = {ex["id"]: set() for ex in ate}
-    for item, polarity in zip(found, found_polarities):
-        pred_pairs[item["sentence"]].add((item["span"], polarity))
-
+        gold_pairs[sentence_id(ex)].add((char_to_word_span(ex["text"], ex["start"], ex["end"]), ex["label"]))
     ids = [ex["id"] for ex in ate]
     results["end_to_end"] = pair_f1([gold_pairs[i] for i in ids], [pred_pairs[i] for i in ids])
 
@@ -272,12 +316,96 @@ def evaluate_pipeline(extractor, classifier, ate, asc, tokenizer, device, max_le
     return results, rows
 
 
+def evaluate_pipeline(models, ate, asc, tokenizer, device, max_length):
+    """Run the highlighter, then the judge on what it found, and score everything."""
+    extractor, classifier = models
+    pred_tags = predict_tags(extractor, ate, tokenizer, device, max_length)
+    pred_polarities = predict_polarities(classifier, asc, tokenizer, device, max_length)
+
+    # The judge rates every aspect the highlighter found
+    found = []
+    for ex, tags in zip(ate, pred_tags):
+        words = tokenize_with_offsets(ex["text"])
+        for start, end in bio_to_spans(tags):
+            aspect_text = ex["text"][words[start][1] : words[end - 1][2]]
+            found.append({"sentence": ex["id"], "span": (start, end), "text": ex["text"], "aspect": aspect_text})
+    pred_pairs = {ex["id"]: set() for ex in ate}
+    for item, polarity in zip(found, predict_polarities(classifier, found, tokenizer, device, max_length)):
+        pred_pairs[item["sentence"]].add((item["span"], polarity))
+
+    gold_polarities = [ex["label"] for ex in asc]
+    return score_predictions(ate, asc, pred_tags, gold_polarities, pred_polarities, pred_pairs)
+
+
+def evaluate_joint(model, ate, asc, tokenizer, device, max_length):
+    """Run the joint model and score everything."""
+    pred_tags, gold_polarities, pred_polarities, pred_pairs = predict_joint(
+        model, to_joint_examples(ate, asc), tokenizer, device, max_length
+    )
+    return score_predictions(ate, asc, pred_tags, gold_polarities, pred_polarities, pred_pairs)
+
+
+# ---------------------------------------------------------------- the two experiments
+
+
+def train_pipeline(cfg, data, tokenizer, device):
+    """Train the highlighter, then the judge. Returns ((extractor, classifier), history)."""
+    ate_train, ate_val, asc_train, asc_val = data
+    encoder, dropout, max_length = cfg["model"]["encoder"], cfg["model"]["dropout"], cfg["data"]["max_length"]
+    collate = lambda batch: pad_batch(batch, tokenizer.pad_token_id)  # noqa: E731
+
+    print("Training the aspect extractor (highlighter)...")
+
+    def extractor_score(model):
+        predicted = predict_tags(model, ate_val, tokenizer, device, max_length)
+        return extraction_f1([ex["tags"] for ex in ate_val], predicted)["f1"]
+
+    extractor, extractor_history = train_model(
+        AspectExtractor(encoder, dropout=dropout), ExtractionDataset(ate_train, tokenizer, max_length),
+        collate, classification_loss, extractor_score, cfg, device,
+    )
+
+    print("Training the sentiment classifier (judge)...")
+
+    def classifier_score(model):
+        predicted = predict_polarities(model, asc_val, tokenizer, device, max_length)
+        return sentiment_scores([ex["label"] for ex in asc_val], predicted)["macro_f1"]
+
+    classifier, classifier_history = train_model(
+        AspectSentimentClassifier(encoder, dropout=dropout), SentimentDataset(asc_train, tokenizer, max_length),
+        collate, classification_loss, classifier_score, cfg, device,
+    )
+    return (extractor, classifier), {"extractor": extractor_history, "classifier": classifier_history}
+
+
+def train_joint(cfg, data, tokenizer, device):
+    """Train the joint model on both jobs at once. Returns (model, history)."""
+    ate_train, ate_val, asc_train, asc_val = data
+    max_length = cfg["data"]["max_length"]
+
+    print("Training the joint model (tagging + sentiment)...")
+
+    def joint_score(model):
+        # Best epoch = best end-to-end F1 on validation (both jobs right)
+        results, _ = evaluate_joint(model, ate_val, asc_val, tokenizer, device, max_length)
+        return results["end_to_end"]["f1"]
+
+    model, history = train_model(
+        JointABSA(cfg["model"]["encoder"], dropout=cfg["model"]["dropout"]),
+        JointDataset(to_joint_examples(ate_train, asc_train), tokenizer, max_length),
+        lambda batch: pad_joint_batch(batch, tokenizer.pad_token_id),
+        make_joint_loss(float(cfg["model"].get("joint_sentiment_weight", 1.0))),
+        joint_score, cfg, device,
+    )
+    return model, {"joint": history}
+
+
 # ---------------------------------------------------------------- main
 
 
 def parse_args(argv=None) -> argparse.Namespace:
     """Command-line options. Anything not given here comes from the config file."""
-    parser = argparse.ArgumentParser(description="Train and evaluate the ABSA pipeline")
+    parser = argparse.ArgumentParser(description="Train and evaluate an ABSA model")
     parser.add_argument("--config", default="configs/config.yaml")
     parser.add_argument("--seed", type=int, help="overrides the seed in the config")
     parser.add_argument("--epochs", type=int, help="overrides the number of epochs")
@@ -297,54 +425,38 @@ def main(argv=None) -> dict:
         cfg["training"]["epochs"] = args.epochs
     if args.output_dir:
         cfg["training"]["output_dir"] = args.output_dir
-    if cfg["model"]["type"] != "pipeline":
-        raise NotImplementedError("Only the pipeline model exists for now (joint model: week 2).")
 
     seed, data_cfg, max_length = cfg["seed"], cfg["data"], cfg["data"]["max_length"]
+    model_type = cfg["model"]["type"]
     set_seed(seed)
     device = get_device()
     run_dir = Path(cfg["training"]["output_dir"]) / cfg["run_name"] / f"seed_{seed}"
     run_dir.mkdir(parents=True, exist_ok=True)
-    print(f"Run: {run_dir} | device: {device}")
+    print(f"Run: {run_dir} | model: {model_type} | device: {device}")
 
     # --- Data
-    tokenizer = AutoTokenizer.from_pretrained(cfg["model"]["encoder"])
+    tokenizer = tokenizer_for(cfg["model"]["encoder"])
     ate = load_domains(data_cfg["processed_dir"], data_cfg["domains"], "train", "ate")
     asc = load_domains(data_cfg["processed_dir"], data_cfg["domains"], "train", "asc")
     if args.limit:
         ate = ate[: args.limit]
         kept = {ex["id"] for ex in ate}
         asc = [ex for ex in asc if sentence_id(ex) in kept]
-    ate_train, ate_val, asc_train, asc_val = split_train_val(ate, asc, data_cfg["val_fraction"], seed)
-    print(f"Training sentences: {len(ate_train)} | validation sentences: {len(ate_val)}")
+    data = split_train_val(ate, asc, data_cfg["val_fraction"], seed)
+    print(f"Training sentences: {len(data[0])} | validation sentences: {len(data[1])}")
 
+    # --- Training
     started = time.time()
-
-    # --- Stage 1: the highlighter
-    print("Training the aspect extractor (highlighter)...")
-    extractor = AspectExtractor(cfg["model"]["encoder"], dropout=cfg["model"]["dropout"])
-
-    def extractor_val_score(model):
-        predicted = predict_tags(model, ate_val, tokenizer, device, max_length)
-        return extraction_f1([ex["tags"] for ex in ate_val], predicted)["f1"]
-
-    extractor, extractor_history = train_model(
-        extractor, ExtractionDataset(ate_train, tokenizer, max_length),
-        extractor_val_score, cfg, device, tokenizer.pad_token_id,
-    )
-
-    # --- Stage 2: the judge
-    print("Training the sentiment classifier (judge)...")
-    classifier = AspectSentimentClassifier(cfg["model"]["encoder"], dropout=cfg["model"]["dropout"])
-
-    def classifier_val_score(model):
-        predicted = predict_polarities(model, asc_val, tokenizer, device, max_length)
-        return sentiment_scores([ex["label"] for ex in asc_val], predicted)["macro_f1"]
-
-    classifier, classifier_history = train_model(
-        classifier, SentimentDataset(asc_train, tokenizer, max_length),
-        classifier_val_score, cfg, device, tokenizer.pad_token_id,
-    )
+    if model_type == "pipeline":
+        trained, history = train_pipeline(cfg, data, tokenizer, device)
+        evaluate = evaluate_pipeline
+        parameters = {"extractor": count_parameters(trained[0]), "classifier": count_parameters(trained[1])}
+    elif model_type == "joint":
+        trained, history = train_joint(cfg, data, tokenizer, device)
+        evaluate = evaluate_joint
+        parameters = {"joint": count_parameters(trained)}
+    else:
+        raise ValueError(f"Unknown model type: {model_type}")
     train_minutes = (time.time() - started) / 60
 
     # --- Test on each domain separately (laptops and restaurants)
@@ -352,7 +464,7 @@ def main(argv=None) -> dict:
     for domain in ["laptops", "restaurants"]:
         ate_test = load_domains(data_cfg["processed_dir"], [domain], "test", "ate")
         asc_test = load_domains(data_cfg["processed_dir"], [domain], "test", "asc")
-        results, rows = evaluate_pipeline(extractor, classifier, ate_test, asc_test, tokenizer, device, max_length)
+        results, rows = evaluate(trained, ate_test, asc_test, tokenizer, device, max_length)
         test_results[domain] = results
         with open(run_dir / f"predictions_{domain}.jsonl", "w", encoding="utf-8") as f:
             for row in rows:
@@ -368,16 +480,19 @@ def main(argv=None) -> dict:
         "seed": seed,
         "config": cfg,
         "train_minutes": round(train_minutes, 2),
-        "parameters": {"extractor": count_parameters(extractor), "classifier": count_parameters(classifier)},
-        "history": {"extractor": extractor_history, "classifier": classifier_history},
+        "parameters": parameters,
+        "history": history,
         "test": test_results,
     }
     with open(run_dir / "metrics.json", "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=2)
 
     if args.save_model:
-        torch.save(extractor.state_dict(), run_dir / "extractor.pt")
-        torch.save(classifier.state_dict(), run_dir / "classifier.pt")
+        if model_type == "pipeline":
+            torch.save(trained[0].state_dict(), run_dir / "extractor.pt")
+            torch.save(trained[1].state_dict(), run_dir / "classifier.pt")
+        else:
+            torch.save(trained.state_dict(), run_dir / "joint.pt")
         tokenizer.save_pretrained(run_dir / "tokenizer")
         print(f"Model saved in {run_dir}")
 

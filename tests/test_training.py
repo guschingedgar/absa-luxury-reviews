@@ -71,7 +71,42 @@ def test_full_run_writes_metrics_and_predictions(tiny_run):
     assert rows[0]["gold"] == [["leather", "positive"]]
 
 
+def test_joint_full_run(tiny_run):
+    from src.training import main
+
+    config_path, run_dir = tiny_run
+    config = yaml.safe_load(config_path.read_text())
+    config["model"]["type"] = "joint"
+    config["model"]["joint_sentiment_weight"] = 1.0
+    config_path.write_text(yaml.safe_dump(config))
+
+    metrics = main(["--config", str(config_path), "--save-model"])
+    assert set(metrics["history"]) == {"joint"}
+    assert 0.0 <= metrics["test"]["laptops"]["end_to_end"]["f1"] <= 1.0
+    assert (run_dir / "joint.pt").exists()
+
+
 def test_char_to_word_span():
     from src.training import char_to_word_span
 
     assert char_to_word_span("The monogram canvas is fine.", 4, 19) == (1, 3)
+
+
+def test_runner_skips_finished_runs_and_results_summary(tiny_run, capsys):
+    from src.results import compare, load_all_runs, summary_table
+    from src.run_experiments import main as run_all
+
+    config_path, run_dir = tiny_run
+    output_dir = run_dir.parents[1]
+    run_all(["--configs", str(config_path), "--seeds", "1", "2", "--output-dir", str(output_dir)])
+    assert (output_dir / "smoke" / "seed_2" / "metrics.json").exists()
+
+    capsys.readouterr()
+    run_all(["--configs", str(config_path), "--seeds", "1", "2", "--output-dir", str(output_dir)])
+    assert "2 already done, 0 to do" in capsys.readouterr().out
+
+    runs = load_all_runs(output_dir)
+    assert len(runs) == 4  # 2 seeds x 2 test domains
+    assert summary_table(runs, "laptops").loc["smoke", "seeds"] == 2
+    table = compare(runs, "smoke", "smoke", "laptops")
+    assert set(table.index) == {"extraction_f1", "sentiment_acc", "sentiment_macro_f1", "end_to_end_f1"}

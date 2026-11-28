@@ -49,11 +49,20 @@ def test_extractor_can_learn_one_batch(tiny_config):
     assert losses[-1] < losses[0]
 
 
-@pytest.mark.skip(reason="JointABSA not implemented yet (week 2)")
 def test_joint_model_returns_both_heads(tiny_config):
     from models.advanced import JointABSA
 
     model = JointABSA(tiny_config)
     ids = torch.randint(0, tiny_config.vocab_size, (2, 12))
-    out = model(ids, torch.ones_like(ids))
-    assert set(out) == {"bio_logits", "sentiment_logits"}
+    spans = torch.tensor([[0, 1, 3], [1, 4, 5], [1, 6, 9]])  # 3 aspects: (sentence, first piece, end)
+    out = model(ids, torch.ones_like(ids), spans)
+    assert out["bio_logits"].shape == (2, 12, 3)
+    assert out["sentiment_logits"].shape == (3, 3)  # one polarity score vector per aspect
+
+
+def test_joint_model_without_aspects(tiny_config):
+    from models.advanced import JointABSA
+
+    model = JointABSA(tiny_config)
+    ids = torch.randint(0, tiny_config.vocab_size, (2, 12))
+    assert model(ids, torch.ones_like(ids))["sentiment_logits"].shape == (0, 3)

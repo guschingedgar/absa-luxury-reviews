@@ -18,12 +18,25 @@ from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 
-from src.preprocessing import BIO_LABELS, POLARITIES
+from src.preprocessing import BIO_LABELS, POLARITIES, tokenize_with_offsets
 
 IGNORE = -100  # positions with this label are not graded by the loss
 
 BIO2ID = {label: i for i, label in enumerate(BIO_LABELS)}  # O=0, B-ASP=1, I-ASP=2
 POL2ID = {label: i for i, label in enumerate(POLARITIES)}  # positive=0, negative=1, neutral=2
+
+
+def tokenizer_for(encoder_name: str):
+    """Load the tokenizer that matches an encoder.
+
+    RoBERTa-style tokenizers need `add_prefix_space=True` when they are given
+    text already split into words (which is what we do for tagging).
+    """
+    from transformers import AutoTokenizer
+
+    if "roberta" in encoder_name.lower():
+        return AutoTokenizer.from_pretrained(encoder_name, add_prefix_space=True)
+    return AutoTokenizer.from_pretrained(encoder_name)
 
 
 def load_jsonl(path: str | Path) -> list[dict]:
@@ -143,4 +156,98 @@ def pad_batch(batch: list[dict], pad_token_id: int = 0) -> dict[str, torch.Tenso
         out["labels"] = torch.tensor([pad(b["labels"], IGNORE) for b in batch])
     else:  # sentiment: one label per example
         out["labels"] = torch.tensor([b["labels"] for b in batch])
+    return out
+
+
+# ---------------------------------------------------------------- joint model
+
+
+def char_to_word_span(text: str, start: int, end: int) -> tuple[int, int]:
+    """Convert a character span into a word span (first word, last word + 1).
+
+    >>> char_to_word_span("The monogram canvas is fine.", 4, 19)
+    (1, 3)
+    """
+    words = tokenize_with_offsets(text)
+    inside = [i for i, (_, s, e) in enumerate(words) if s < end and e > start]
+    return inside[0], inside[-1] + 1
+
+
+def to_joint_examples(ate: list[dict], asc: list[dict]) -> list[dict]:
+    """Merge the two views into one example per sentence for the joint model.
+
+    Each example keeps the words and BIO tags, plus its aspects as
+    (first word, last word + 1, polarity).
+    """
+    aspects_by_sentence: dict[str, list] = {ex["id"]: [] for ex in ate}
+    for ex in asc:
+        start, end = char_to_word_span(ex["text"], ex["start"], ex["end"])
+        aspects_by_sentence[ex["id"].rsplit("_", 1)[0]].append((start, end, ex["label"]))
+    return [{**ex, "aspects": aspects_by_sentence[ex["id"]]} for ex in ate]
+
+
+def word_span_to_pieces(word_ids: list[int | None], start: int, end: int) -> tuple[int, int] | None:
+    """Find the pieces that belong to words start..end-1 (None if cut off by truncation).
+
+    >>> word_span_to_pieces([None, 0, 1, 1, 2, None], 1, 3)   # "mono ##gram canvas"
+    (2, 5)
+    """
+    positions = [i for i, w in enumerate(word_ids) if w is not None and start <= w < end]
+    if not positions:
+        return None
+    return positions[0], positions[-1] + 1
+
+
+class JointDataset(Dataset):
+    """Sentences with aligned BIO labels AND their aspect spans in piece positions."""
+
+    def __init__(self, examples: list[dict], tokenizer, max_length: int = 128) -> None:
+        self.examples = examples
+        self.encodings = tokenizer(
+            [ex["tokens"] for ex in examples],
+            is_split_into_words=True,
+            truncation=True,
+            max_length=max_length,
+        )
+        self.labels, self.spans, self.span_labels = [], [], []
+        for i, ex in enumerate(examples):
+            word_ids = self.encodings.word_ids(i)
+            self.labels.append(align_labels(word_ids, [BIO2ID[t] for t in ex["tags"]]))
+            spans, polarities = [], []
+            for start, end, polarity in ex["aspects"]:
+                pieces = word_span_to_pieces(word_ids, start, end)
+                if pieces is not None:  # skip aspects lost to truncation
+                    spans.append(pieces)
+                    polarities.append(POL2ID[polarity])
+            self.spans.append(spans)
+            self.span_labels.append(polarities)
+
+    def __len__(self) -> int:
+        return len(self.examples)
+
+    def __getitem__(self, i: int) -> dict:
+        return {
+            "input_ids": self.encodings["input_ids"][i],
+            "attention_mask": self.encodings["attention_mask"][i],
+            "labels": self.labels[i],
+            "spans": self.spans[i],
+            "span_labels": self.span_labels[i],
+        }
+
+
+def pad_joint_batch(batch: list[dict], pad_token_id: int = 0) -> dict[str, torch.Tensor]:
+    """Collate function for the joint model.
+
+    Pads like `pad_batch`, and gathers all aspect spans of the batch into one
+    tensor of rows (sentence index in the batch, first piece, last piece + 1).
+    """
+    out = pad_batch(
+        [{k: item[k] for k in ("input_ids", "attention_mask", "labels")} for item in batch],
+        pad_token_id,
+    )
+    spans = [(b, start, end) for b, item in enumerate(batch) for start, end in item["spans"]]
+    out["spans"] = torch.tensor(spans, dtype=torch.long).reshape(-1, 3)
+    out["span_labels"] = torch.tensor(
+        [label for item in batch for label in item["span_labels"]], dtype=torch.long
+    )
     return out

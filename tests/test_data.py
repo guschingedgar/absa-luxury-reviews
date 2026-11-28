@@ -4,7 +4,16 @@ import pytest
 
 pytest.importorskip("transformers")
 
-from src.data import IGNORE, ExtractionDataset, SentimentDataset, align_labels, pad_batch
+from src.data import (
+    IGNORE,
+    ExtractionDataset,
+    JointDataset,
+    SentimentDataset,
+    align_labels,
+    pad_batch,
+    pad_joint_batch,
+    to_joint_examples,
+)
 
 
 def test_align_labels_first_piece_only():
@@ -38,3 +47,29 @@ def test_pad_batch_pads_with_ignore():
     assert out["input_ids"].shape == (2, 3)
     assert out["attention_mask"][1].tolist() == [1, 1, 0]
     assert out["labels"][1].tolist() == [IGNORE, IGNORE, IGNORE]
+
+
+def test_joint_dataset_maps_aspects_to_pieces(tiny_tokenizer):
+    ate = [{"id": "s1", "text": "The monogram canvas is gorgeous",
+            "tokens": ["The", "monogram", "canvas", "is", "gorgeous"],
+            "tags": ["O", "B-ASP", "I-ASP", "O", "O"]}]
+    asc = [{"id": "s1_0", "text": "The monogram canvas is gorgeous",
+            "aspect": "monogram canvas", "start": 4, "end": 19, "label": "positive"}]
+    examples = to_joint_examples(ate, asc)
+    assert examples[0]["aspects"] == [(1, 3, "positive")]
+    item = JointDataset(examples, tiny_tokenizer)[0]
+    # pieces: [CLS] the mono ##gram canvas is gorgeous [SEP] -> aspect = pieces 2..4
+    assert item["spans"] == [(2, 5)]
+    assert item["span_labels"] == [0]
+
+
+def test_pad_joint_batch_collects_spans_with_sentence_index():
+    batch = [
+        {"input_ids": [2, 5, 6, 3], "attention_mask": [1, 1, 1, 1], "labels": [IGNORE, 1, 0, IGNORE],
+         "spans": [(1, 2)], "span_labels": [1]},
+        {"input_ids": [2, 3], "attention_mask": [1, 1], "labels": [IGNORE, IGNORE],
+         "spans": [], "span_labels": []},
+    ]
+    out = pad_joint_batch(batch)
+    assert out["spans"].tolist() == [[0, 1, 2]]
+    assert out["span_labels"].tolist() == [1]

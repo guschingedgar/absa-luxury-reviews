@@ -50,9 +50,9 @@ Statistics (after removing the 166 `conflict` aspects, as is standard):
 | Model | File | Idea |
 |---|---|---|
 | Pipeline (baseline) | `models/baseline.py` | BERT token classifier for aspects → BERT sentence-pair classifier for sentiment |
-| Joint (advanced) | `models/advanced.py` | One shared encoder, two heads, trained with a combined loss |
+| Joint (advanced) | `models/advanced.py` | One shared encoder, a tagging head and a span-sentiment head (average of the span's vectors), trained with loss = tagging + λ · sentiment |
 
-Hyperparameters live in `configs/config.yaml`. *(add the tuning procedure and the final values)*
+Hyperparameters live in `configs/config.yaml`; each experiment has its own file in `configs/experiments/`. *(add the tuning procedure and the final values)*
 
 ## Training
 
@@ -61,6 +61,12 @@ On a GPU (easiest: open `notebooks/train_colab.ipynb` in Google Colab):
 ```bash
 python -m src.training --config configs/config.yaml --seed 42 --save-model
 python -m src.training --config configs/config.yaml --limit 64 --epochs 1   # quick check
+```
+
+All experiments × 5 seeds (resumable if interrupted):
+
+```bash
+python -m src.run_experiments --output-dir outputs
 ```
 
 Each run writes `outputs/<run_name>/seed_<seed>/metrics.json` (scores and training history) and `predictions_<domain>.jsonl` (every test sentence with correct and predicted aspects).
@@ -108,12 +114,16 @@ Then open http://localhost:8501.
 │   ├── data.py           # word → BERT piece label alignment, datasets
 │   ├── training.py       # training entry point
 │   ├── evaluation.py     # extraction F1, sentiment scores, pair F1
+│   ├── run_experiments.py # all configs × all seeds
+│   ├── results.py        # mean ± std tables, paired t-tests
 │   └── inference.py      # predictor used by the demo
 ├── notebooks/
 │   ├── exploration.ipynb # dataset statistics and examples
 │   ├── train_colab.ipynb # trains the model on a Colab GPU
 │   └── analysis.ipynb    # results, significance tests, error analysis
-├── configs/config.yaml   # all hyperparameters
+├── configs/
+│   ├── config.yaml       # default hyperparameters
+│   └── experiments/      # one file per experiment (baseline + ablations)
 ├── tests/                # unit tests (preprocessing, metrics, models)
 ├── docs/                 # project plan and report outline
 ├── app.py                # Streamlit demo

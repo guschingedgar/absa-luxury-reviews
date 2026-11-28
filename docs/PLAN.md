@@ -16,11 +16,13 @@ The report is written incrementally, one section per week.
 - [ ] Report: Introduction + Methodology (dataset, preprocessing)
 
 ## Week 2 — Joint model, ablations, error analysis
-- [ ] Write `JointABSA` (models/advanced.py)
+- [x] Write `JointABSA` (models/advanced.py)
+- [x] Experiment configs, runner (resumable) and results/significance helpers
+- [ ] Run notebook section 10 (all experiments, ~2–3 h on Colab)
 - [ ] Ablation 1: pipeline vs joint
 - [ ] Ablation 2: encoder (BERT vs RoBERTa / DeBERTa)
 - [ ] Ablation 3: training domain (laptops / restaurants / both → test on each)
-- [ ] 5 seeds per setting, mean ± std, significance tests
+- [ ] 5 seeds per setting, mean ± std, significance tests (sections 11–12)
 - [ ] Export errors, categorise 100+ of them (notebooks/analysis.ipynb)
 - [ ] Report: Related Work (10+ papers), Experiments, Error Analysis
 
@@ -37,6 +39,8 @@ The report is written incrementally, one section per week.
 ## Decisions log
 - 2026-11-28 — Project 7 chosen, solo. Train/eval on SemEval-2014; luxury/fashion reviews for the out-of-domain demo.
 - 2026-11-28 — `conflict` aspects removed (standard in the literature).
+- 2026-11-28 — Joint model: sentiment from the mean of the span's piece vectors; trained on gold spans, predicts on found spans; best epoch chosen on validation end-to-end F1.
+- 2026-11-28 — Ablations 2 and 3 run on the pipeline model.
 - 2026-11-28 — Sub-word alignment: label the first piece of each word, -100 on the rest (standard choice).
 
 ## Results log
