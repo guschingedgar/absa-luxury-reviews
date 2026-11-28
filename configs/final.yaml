@@ -1,0 +1,26 @@
+# Final model: the two winning choices from the ablations combined
+# (RoBERTa encoder + training on laptops and restaurants). Used by the demo
+# and for the luxury-review analysis.
+run_name: final_pipeline_roberta_both
+seed: 42
+seeds_for_significance: [13, 42, 2026, 7, 99]
+
+data:
+  domains: [laptops, restaurants]
+  processed_dir: data/processed
+  val_fraction: 0.1
+  max_length: 128
+
+model:
+  type: pipeline
+  encoder: roberta-base
+  dropout: 0.1
+  joint_sentiment_weight: 1.0
+
+training:
+  epochs: 5
+  batch_size: 16
+  learning_rate: 3.0e-5
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  output_dir: outputs
