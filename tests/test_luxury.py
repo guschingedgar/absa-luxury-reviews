@@ -60,7 +60,7 @@ def test_prepare_filters_by_price_and_writes_files(tmp_path, monkeypatch):
         {"parent_asin": "B", "user_id": "u2xxxxxxxx", "timestamp": 2, "rating": 1,
          "text": "These socks are terrible and thin."},
     ]
-    monkeypatch.setattr(luxury, "stream_jsonl_gz", lambda url: iter(meta if "meta" in url else reviews))
+    monkeypatch.setattr(luxury, "stream_jsonl", lambda name: iter(meta if "meta_" in name else reviews))
 
     luxury.prepare(tmp_path, min_price=150, max_reviews=100, n_annotate=10, seed=1)
     summary = json.loads((tmp_path / "summary.json").read_text())

@@ -25,18 +25,17 @@ from __future__ import annotations
 
 import argparse
 import csv
-import gzip
 import html
 import json
 import random
 import re
-import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
-BASE_URL = "https://datarepo.eng.ucsd.edu/mcauley_group/data/amazon_2023/raw"
-META_URL = f"{BASE_URL}/meta_categories/meta_Amazon_Fashion.jsonl.gz"
-REVIEWS_URL = f"{BASE_URL}/review_categories/Amazon_Fashion.jsonl.gz"
+# Official copy of Amazon Reviews 2023 on the Hugging Face Hub (about 2.5 GB in total)
+HF_REPO = "McAuley-Lab/Amazon-Reviews-2023"
+META_FILE = "raw/meta_categories/meta_Amazon_Fashion.jsonl"
+REVIEWS_FILE = "raw/review_categories/Amazon_Fashion.jsonl"
 
 POLARITIES = ("positive", "negative", "neutral")
 
@@ -67,9 +66,12 @@ def parse_price(value) -> float | None:
     return float(match.group()) if match else None
 
 
-def stream_jsonl_gz(url: str):
-    """Read a remote .jsonl.gz file line by line, without saving it to disk."""
-    with urllib.request.urlopen(url) as response, gzip.GzipFile(fileobj=response) as lines:
+def stream_jsonl(filename: str):
+    """Download one file of the dataset (cached after the first time) and read it line by line."""
+    from huggingface_hub import hf_hub_download
+
+    path = hf_hub_download(HF_REPO, filename, repo_type="dataset")
+    with open(path, encoding="utf-8") as lines:
         for line in lines:
             yield json.loads(line)
 
@@ -83,7 +85,7 @@ def prepare(out_dir: Path, min_price: float, max_reviews: int, n_annotate: int, 
 
     print(f"Reading product metadata, keeping products priced >= ${min_price:.0f}...")
     products = {}
-    for item in stream_jsonl_gz(META_URL):
+    for item in stream_jsonl(META_FILE):
         price = parse_price(item.get("price"))
         if price is not None and price >= min_price:
             products[item["parent_asin"]] = {"title": item.get("title"), "store": item.get("store"), "price": price}
@@ -91,7 +93,7 @@ def prepare(out_dir: Path, min_price: float, max_reviews: int, n_annotate: int, 
 
     print("Reading reviews of those products...")
     reviews = []
-    for review in stream_jsonl_gz(REVIEWS_URL):
+    for review in stream_jsonl(REVIEWS_FILE):
         product = products.get(review["parent_asin"])
         text = clean_text(review.get("text", ""))
         if product and 30 <= len(text) <= 1000:  # skip empty and very long reviews
