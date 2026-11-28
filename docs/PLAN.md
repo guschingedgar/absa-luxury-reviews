@@ -23,7 +23,8 @@ The report is written incrementally, one section per week.
 - [x] Ablation 2: encoder (BERT vs RoBERTa)
 - [x] Ablation 3: training domain (laptops / restaurants / both → test on each)
 - [x] 5 seeds per setting, mean ± std, significance tests (sections 11–12)
-- [ ] Export errors, categorise 100+ of them (notebooks/analysis.ipynb)
+- [x] Error analysis script (src/error_analysis.py): split wrong sentences into individual errors, draft categories
+- [ ] Review the ~130 exported errors, then summarize (counts, chart, examples)
 - [ ] Report: Related Work (10+ papers), Experiments, Error Analysis
 
 ## Week 3 — Luxury reviews, demo, delivery
