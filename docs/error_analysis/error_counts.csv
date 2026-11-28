@@ -1,0 +1,13 @@
+category,laptops,premium fashion,restaurants,total
+total,45,52,45,142
+Boundary: too many or too few words,9,4,13,26
+"Extra: product name, not a feature",2,17,1,20
+Debatable answer key,12,4,4,20
+Extra: word that is not judged,5,11,4,20
+"Sentiment: other (sarcasm, subtle wording)",3,3,7,13
+Sentiment: neutral confused with an opinion,4,0,7,11
+Missed: other,3,6,2,11
+Extra: verb or action,1,5,2,8
+Missed: multi-word or rare term,3,2,1,6
+Missed: verb or action,1,0,3,4
+Sentiment: negation or contrast,2,0,1,3

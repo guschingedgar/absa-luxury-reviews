@@ -135,7 +135,8 @@ def collect_errors(rows: list[dict], domain: str) -> list[dict]:
             continue
         for k, error in enumerate(split_errors(row)):
             draft = draft_category(error, row["text"])
-            errors.append({"error_id": f"{domain}:{row['id']}:{k}", "domain": domain, "sentence": row["text"],
+            row_id = row["id"] if str(row["id"]).startswith(domain) else f"{domain}:{row['id']}"
+            errors.append({"error_id": f"{row_id}:{k}", "domain": domain, "sentence": row["text"],
                            **error, "draft_category": draft, "category": draft, "comment": ""})
     return errors
 
@@ -162,7 +163,7 @@ def export(run_dir: Path, fashion: Path, out: Path, per_domain: int, seed: int) 
     with open(out, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=columns)
         writer.writeheader()
-        writer.writerows(sample)
+        writer.writerows(sample)  # columns reviewed_by / comment are added during review
     print(f"{len(sample)} errors written to {out}")
     print("Draft categories:", Counter(e["draft_category"] for e in sample).most_common())
 
@@ -175,6 +176,8 @@ def summarize(reviewed: Path, out_dir: Path) -> None:
     import pandas as pd
 
     errors = pd.read_csv(reviewed, keep_default_na=False)
+    if "reviewed_by" not in errors.columns:
+        errors["reviewed_by"] = ""
     out_dir.mkdir(parents=True, exist_ok=True)
 
     table = pd.crosstab(errors["category"], errors["domain"], margins=True, margins_name="total")
@@ -182,8 +185,10 @@ def summarize(reviewed: Path, out_dir: Path) -> None:
     table.to_csv(out_dir / "error_counts.csv")
 
     changed = int((errors["category"] != errors["draft_category"]).sum())
+    by_whom = errors.loc[errors["category"] != errors["draft_category"], "reviewed_by"].replace("", "unknown")
+    who = ", ".join(f"{count} by {name}" for name, count in by_whom.value_counts().items()) or "none"
     lines = [f"# Error analysis ({len(errors)} errors, final model)", "",
-             f"Draft categories changed by the reviewer: {changed} of {len(errors)}.", "",
+             f"Draft categories (simple rules) changed in review: {changed} of {len(errors)} ({who}).", "",
              table.to_markdown(), "", "## Examples", ""]
     for category, group in errors.groupby("category"):
         lines.append(f"### {category} ({len(group)})")
