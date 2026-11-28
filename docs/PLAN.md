@@ -75,3 +75,9 @@ Test set: restaurants
 Paired t-tests vs baseline (laptops test set, end-to-end F1): joint −0.039 (p = 0.001, worse);
 RoBERTa +0.068 (p = 0.0006, better); both domains no significant difference on laptops.
 Joint: extraction −0.069 (p = 0.0001), sentiment unchanged (p = 0.87).
+
+### Final model (RoBERTa, laptops + restaurants, seed 42), 2026-11-28
+| Test set | Extraction F1 | Sentiment acc | End-to-end F1 |
+|---|---:|---:|---:|
+| laptops | 0.8308 | 0.8229 | 0.6846 |
+| restaurants | 0.8823 | 0.8759 | 0.7825 |
