@@ -31,7 +31,7 @@ The report is written incrementally, one section per week.
 - [x] Predictor (src/inference.py) and premium fashion pipeline (src/luxury.py): Amazon Reviews 2023, Amazon_Fashion, products ≥ $150
 - [x] Run `src.luxury prepare` on Colab (1,924 products, 3,000 reviews, 10,434 sentences, median price $199.95); 118 labelled sentences
 - [x] Run `src.luxury evaluate` and `src.luxury analyze` with the final model
-- [x] Streamlit demo: 4 tabs (review, file, premium fashion insights, model info), tested with AppTest
+- [x] Streamlit demo: 5 tabs (read a review, under the hood, experiments, premium fashion, analyse a file), reviewed at desktop and phone width, tested with AppTest
 - [ ] Docker build tested
 - [ ] Report: Discussion, Conclusion, Abstract → export report.pdf
 - [ ] README final pass

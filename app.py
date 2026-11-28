@@ -8,7 +8,7 @@ Tabs:
 2. Under the hood      - the same sentence word by word (B / I / O tags), then the judge's probabilities.
 3. Experiments         - results of the ablations and the domain-shift story.
 4. Premium fashion     - what 10,434 premium fashion review sentences say, aspect by aspect.
-5. Read a pile         - upload a CSV of reviews and get the same aspect summary.
+5. Analyse a file      - upload a CSV of reviews (or try the sample) and get the same aspect summary.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ import streamlit as st
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", "outputs/final_pipeline_roberta_both/seed_42"))
 LUXURY_SUMMARY = Path(os.environ.get("LUXURY_SUMMARY", "outputs/luxury/luxury_aspect_summary.csv"))
 RESULTS_FILE = Path(__file__).parent / "docs" / "results.json"
+SAMPLE_REVIEWS = Path(os.environ.get("SAMPLE_REVIEWS", str(MODEL_DIR / "sample_reviews.csv")))
 
 MAX_CHARACTERS = 2000  # longer texts are refused
 MAX_FILE_ROWS = 2000  # keeps a file analysis under a few minutes on a CPU
@@ -51,19 +52,20 @@ CSS = f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..700&family=Instrument+Sans:wght@400;500;600&family=Caveat:wght@500;700&display=swap');
 
-html, body, [class*="st-"], .stMarkdown, button, input, textarea {{ font-family: 'Instrument Sans', sans-serif; }}
+/* Text only: Streamlit's icons use their own font and must keep it */
+html, body, p, li, label, input, textarea, button p, [data-baseweb="tab"] p {{ font-family: 'Instrument Sans', sans-serif; }}
 h1, h2, h3 {{ font-family: 'Fraunces', serif !important; color: {INK}; letter-spacing: -0.01em; }}
 #MainMenu, footer, header [data-testid="stToolbar"] {{ visibility: hidden; }}
 .block-container {{ max-width: 1100px; padding-top: 2.5rem; }}
 
 .masthead h1 {{ font-size: 3.2rem; font-weight: 400; line-height: 1.05; margin: 0 0 .4rem; }}
-.masthead {{ margin-bottom: 2.2rem; }}
+.masthead {{ margin-bottom: 1.6rem; }}
 .masthead p {{ color: {INK_SOFT}; font-size: 1.1rem; max-width: 60ch; margin: 0; }}
 button[data-baseweb="tab"] p {{ font-size: 1.02rem; }}
 h3 {{ font-weight: 500 !important; }}
 
-.review {{ font-family: 'Fraunces', serif; font-weight: 340; font-size: 1.85rem; line-height: 2.25;
-          color: {INK}; margin: 1.2rem 0 .6rem; max-width: 34em; }}
+.review {{ font-family: 'Fraunces', serif; font-weight: 340; font-size: 1.6rem; line-height: 2.25;
+          color: {INK}; margin: .2rem 0 .6rem; }}
 .review.small {{ font-size: 1.35rem; line-height: 2.1; }}
 mark.asp {{ background: linear-gradient(to bottom, transparent 38%, var(--tint) 38%, var(--tint) 92%, transparent 92%);
            color: inherit; padding: 0 .1em; border-radius: .15em; }}
@@ -71,7 +73,7 @@ mark.asp {{ background: linear-gradient(to bottom, transparent 38%, var(--tint) 
         position: relative; top: -.85em; margin-left: .12em; white-space: nowrap; }}
 
 .verdicts {{ display: grid; grid-template-columns: max-content max-content 1fr max-content;
-            gap: .55rem 1.1rem; align-items: center; margin: .8rem 0 1rem; max-width: 640px; }}
+            gap: .55rem 1.1rem; align-items: center; margin: .8rem 0 1rem; }}
 .verdicts .aspect {{ font-family: 'Fraunces', serif; font-size: 1.15rem; }}
 .verdicts .feeling {{ color: {INK_SOFT}; }}
 .meter {{ height: 6px; background: {RULE}; border-radius: 3px; overflow: hidden; }}
@@ -98,6 +100,14 @@ mark.asp {{ background: linear-gradient(to bottom, transparent 38%, var(--tint) 
 .lists ol {{ margin: 0; padding-left: 1.2rem; }}
 .lists li {{ font-family: 'Fraunces', serif; font-size: 1.1rem; margin: .2rem 0; }}
 .lists li span {{ font-family: 'Instrument Sans', sans-serif; color: {INK_SOFT}; font-size: .9rem; }}
+.figures {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid {RULE};
+           border-bottom: 1px solid {RULE}; margin: 0 0 2rem; }}
+.figures > div {{ padding: .9rem 1rem .8rem 0; }}
+.figures > div + div {{ border-left: 1px solid {RULE}; padding-left: 1rem; }}
+.figures .n {{ font-family: 'Fraunces', serif; font-size: 2.1rem; line-height: 1.1; color: {INK}; }}
+.figures .l {{ color: {INK_SOFT}; font-size: .9rem; }}
+.footer {{ border-top: 1px solid {RULE}; margin-top: 3rem; padding-top: .8rem; color: {INK_SOFT}; font-size: .85rem; }}
+@media (max-width: 640px) {{ .figures .n {{ font-size: 1.5rem; }} .lists {{ grid-template-columns: 1fr; }} }}
 .callout {{ border-left: 3px solid {INK}; padding: .2rem 0 .2rem 1rem; color: {INK}; margin: 1.2rem 0; max-width: 70ch; }}
 </style>
 """
@@ -247,31 +257,55 @@ def opinion_chart(summary: pd.DataFrame) -> go.Figure:
     return style(figure, max(380, 30 * len(data) + 140))
 
 
-def experiments_chart(results: dict) -> go.Figure:
-    """End-to-end F1 per experiment, one panel per test set, the final model in ink."""
-    experiments = results["experiments"]
-    panels = ["laptops", "restaurants", "fashion"]
-    figure = make_subplots(rows=1, cols=3, shared_yaxes=True, horizontal_spacing=0.04,
-                           subplot_titles=["Laptop reviews", "Restaurant reviews", "Premium fashion"])
-    for col, panel in enumerate(panels, start=1):
-        labels, values, colors = [], [], []
-        for e in experiments:
-            if panel == "fashion" and panel not in e:
-                continue
-            labels.append(e["label"])
-            values.append(e[panel]["end_to_end"])
-            colors.append(INK if e["name"].startswith("final") else "#B9B2D3")
-        if panel == "fashion":
-            labels.insert(0, results["fashion_baseline"]["label"].replace(" (seed 42)", ""))
-            values.insert(0, results["fashion_baseline"]["end_to_end"])
-            colors.insert(0, "#B9B2D3")
-        figure.add_bar(x=values, y=labels, orientation="h", marker={"color": colors, "cornerradius": 4},
-                       text=[f"{v:.2f}" for v in values], textposition="outside", cliponaxis=False,
-                       hovertemplate="%{y}: %{x:.3f}<extra></extra>", showlegend=False, row=1, col=col)
-        figure.update_xaxes(range=[0, 1], showticklabels=False, row=1, col=col)
-    figure.update_yaxes(autorange="reversed")
-    figure.update_annotations(font={"family": "Fraunces, serif", "size": 16, "color": INK})
-    return style(figure, 380)
+TEST_SETS = {"Laptop reviews": "laptops", "Restaurant reviews": "restaurants", "Premium fashion": "fashion"}
+
+
+def experiment_rows(results: dict, test_set: str) -> list[dict]:
+    """One row per model evaluated on a test set, with its scores and number of training runs."""
+    rows = []
+    if test_set == "fashion":
+        base = results["fashion_baseline"]
+        rows.append({"model": "Baseline: BERT, laptops", "runs": 1, **{k: base[k] for k in METRIC_NAMES}})
+    for e in results["experiments"]:
+        if test_set in e:
+            rows.append({"model": e["label"], "runs": e["seeds"], "final": e["name"].startswith("final"),
+                         **{k: e[test_set][k] for k in METRIC_NAMES}})
+    return rows
+
+
+METRIC_NAMES = {"extraction": "Highlighter F1", "sentiment": "Judge accuracy", "end_to_end": "End-to-end F1"}
+
+# Short chart labels (the full names are in the "Show the numbers" table)
+SHORT_NAMES = {
+    "Baseline: BERT, laptops": "Baseline",
+    "Joint model: BERT, laptops": "Joint model",
+    "RoBERTa, laptops": "RoBERTa",
+    "BERT, restaurants": "Restaurants only",
+    "BERT, laptops + restaurants": "Both domains",
+    "Final: RoBERTa, laptops + restaurants": "Final model",
+}
+
+
+def experiments_chart(rows: list[dict]) -> go.Figure:
+    """End-to-end F1 per model on one test set; the final model in ink, the run count in the label."""
+    labels = [SHORT_NAMES.get(r["model"], r["model"]) for r in rows]
+    runs = [f'{r["runs"]} run{"s" if r["runs"] > 1 else ""}' for r in rows]
+    values = [r["end_to_end"] for r in rows]
+    colors = [INK if r.get("final") else "#B9B2D3" for r in rows]
+    figure = go.Figure(go.Bar(
+        x=values, y=labels, orientation="h", marker={"color": colors, "cornerradius": 4},
+        text=[f"{v:.2f}" for v in values], textposition="outside", cliponaxis=False,
+        customdata=runs, hovertemplate="%{y}: %{x:.3f} (%{customdata})<extra></extra>",
+    ))
+    figure.update_xaxes(range=[0, 1], title="end-to-end F1 (0 to 1)")
+    figure.update_yaxes(autorange="reversed", tickfont={"size": 13, "color": INK})
+    return style(figure, 70 + 48 * len(rows))
+
+
+def numbers_table(rows: list[dict]) -> pd.DataFrame:
+    """The exact figures behind a chart, for reading or copying."""
+    table = pd.DataFrame(rows).drop(columns=["final"], errors="ignore").rename(columns=METRIC_NAMES)
+    return table.round(2)
 
 
 def domain_chart(results: dict) -> go.Figure:
@@ -312,9 +346,9 @@ def ranked_lists(summary: pd.DataFrame) -> str:
     """Most praised and most criticised aspects, side by side."""
     def items(frame):
         return "".join(f'<li>{html.escape(r.aspect)} <span>{r.share_positive:.0%} positive, '
-                       f'{r.mentions} mentions</span></li>' for r in frame.itertuples())
+                       f'{r.mentions} mention{"s" if r.mentions != 1 else ""}</span></li>' for r in frame.itertuples())
     praised = summary.sort_values("share_positive", ascending=False).head(5)
-    criticised = summary.sort_values("share_positive").head(5)
+    criticised = summary.drop(praised.index).sort_values("share_positive").head(5)
     return (f'<div class="lists"><div><h3>Most praised</h3><ol>{items(praised)}</ol></div>'
             f'<div><h3>Most criticised</h3><ol>{items(criticised)}</ol></div></div>')
 
@@ -336,8 +370,20 @@ if not (MODEL_DIR / "extractor.pt").exists():
 predictor = load_predictor()
 results = load_results()
 
-if "review" not in st.session_state:
+# Key results at a glance: the final model's end-to-end F1 on each test set
+if results:
+    final = next(e for e in results["experiments"] if e["name"].startswith("final"))
+    figures = [("laptops", "Laptop reviews"), ("restaurants", "Restaurant reviews"),
+               ("fashion", "Premium fashion, never seen in training")]
+    cells = "".join(f'<div><div class="n">{final[key]["end_to_end"]:.2f}</div><div class="l">{label}</div></div>'
+                    for key, label in figures)
+    st.markdown(f'<div class="figures">{cells}</div>'
+                f'<p class="quiet" style="margin-top:-1.5rem">End-to-end F1 of the final model: an aspect counts '
+                f'only if both its words and its feeling are right (1 = perfect).</p>', unsafe_allow_html=True)
+
+if "parts" not in st.session_state:
     st.session_state.review = EXAMPLES["A watch"]
+    st.session_state.analysed_text = EXAMPLES["A watch"]
     st.session_state.parts = analyse(predictor, st.session_state.review)
     st.session_state.elapsed_ms = None
 
@@ -348,40 +394,41 @@ def use_example():
         st.session_state.review = EXAMPLES[st.session_state.example]
 
 
-review_tab, hood_tab, experiments_tab, fashion_tab, pile_tab = st.tabs(
-    ["Read a review", "Under the hood", "Experiments", "Premium fashion", "Read a pile of reviews"]
+review_tab, hood_tab, experiments_tab, fashion_tab, file_tab = st.tabs(
+    ["Read a review", "Under the hood", "Experiments", "Premium fashion", "Analyse a file"]
 )
 
-# --- 1. One review
+# --- 1. One review: examples on top, input on the left, the model's reading on the right
 with review_tab:
     st.pills("Try an example", list(EXAMPLES), key="example", on_change=use_example)
-    st.text_area("Or write your own review, in English", key="review", height=90)
-
-    if st.button("Read it", type="primary"):
-        text = st.session_state.review
-        if not text.strip():
-            st.warning("Write a review first, or pick an example.")
-        elif len(text) > MAX_CHARACTERS:
-            st.warning(f"This review has {len(text)} characters. Keep it under {MAX_CHARACTERS}.")
+    left, right = st.columns([1, 1], gap="large")
+    with left:
+        st.text_area("Or write your own review, in English", key="review", height=130)
+        if st.button("Read it", type="primary"):
+            text = st.session_state.review
+            if not text.strip():
+                st.warning("Write a review first, or pick an example.")
+            elif len(text) > MAX_CHARACTERS:
+                st.warning(f"This review has {len(text)} characters. Keep it under {MAX_CHARACTERS}.")
+            else:
+                started = time.perf_counter()
+                st.session_state.parts = analyse(predictor, text)
+                st.session_state.elapsed_ms = (time.perf_counter() - started) * 1000
+                st.session_state.analysed_text = text
+    with right:
+        aspects = all_aspects(st.session_state.parts)
+        st.markdown(annotated(st.session_state.analysed_text, aspects), unsafe_allow_html=True)
+        if aspects:
+            st.markdown(verdicts(aspects), unsafe_allow_html=True)
         else:
-            started = time.perf_counter()
-            st.session_state.parts = analyse(predictor, text)
-            st.session_state.elapsed_ms = (time.perf_counter() - started) * 1000
-            st.session_state.analysed_text = text
-
-    text = st.session_state.get("analysed_text", EXAMPLES["A watch"])
-    aspects = all_aspects(st.session_state.parts)
-    st.markdown(annotated(text, aspects), unsafe_allow_html=True)
-    if aspects:
-        st.markdown(verdicts(aspects), unsafe_allow_html=True)
-    else:
-        st.markdown('<p class="callout">No aspect found. The model only marks things that are written '
-                    'in the text ("the battery"), not hidden ones ("it died quickly").</p>', unsafe_allow_html=True)
-    size = predictor.model_size()
-    speed = f"Read in {st.session_state.elapsed_ms:.0f} ms" if st.session_state.elapsed_ms else "Read"
-    st.markdown(f'<p class="quiet">{speed} by two RoBERTa models with '
-                f'{(size["extractor"] + size["classifier"]) / 1e6:.0f} million parameters in total, '
-                f'running on {str(predictor.device).upper()}.</p>', unsafe_allow_html=True)
+            st.markdown('<p class="callout">No aspect found. The model only marks things that are written '
+                        'in the text ("the battery"), not hidden ones ("it died quickly").</p>',
+                        unsafe_allow_html=True)
+        size = predictor.model_size()
+        speed = f"Read in {st.session_state.elapsed_ms:.0f} ms" if st.session_state.elapsed_ms else "Read"
+        st.markdown(f'<p class="quiet">{speed} by two RoBERTa models with '
+                    f'{(size["extractor"] + size["classifier"]) / 1e6:.0f} million parameters in total, '
+                    f'running on {str(predictor.device).upper()}.</p>', unsafe_allow_html=True)
 
 # --- 2. Under the hood
 with hood_tab:
@@ -405,25 +452,42 @@ with hood_tab:
         st.markdown('<p class="quiet">The highlighter found nothing, so the judge has nothing to rate.</p>',
                     unsafe_allow_html=True)
 
-# --- 3. Experiments
+# --- 3. Experiments: one test set at a time, with the exact numbers underneath
 with experiments_tab:
     if not results:
         st.info("Results file not found (docs/results.json).")
     else:
         st.markdown("### Which model reads best?")
-        st.markdown('<p class="quiet">End-to-end F1: an aspect counts only if both the words and the feeling '
-                    'are right. Means over 5 training runs; the final model in dark.</p>', unsafe_allow_html=True)
-        st.plotly_chart(experiments_chart(results), use_container_width=True, config={"displayModeBar": False})
+        choice = st.segmented_control("Test set", list(TEST_SETS), default="Laptop reviews",
+                                      key="test_set") or "Laptop reviews"
+        test_set = TEST_SETS[choice]
+        rows = experiment_rows(results, test_set)
+        if test_set == "fashion":
+            note = ("118 hand-labelled sentences (59 aspects), 1 run per model: "
+                    "gaps of a few points could be luck.")
+        else:
+            note = ("Means over 5 training runs (seeds); the final model was trained once. "
+                    "Full model names in the table below.")
+        st.markdown(f'<p class="quiet">End-to-end F1, the final model in dark. {note}</p>', unsafe_allow_html=True)
+        st.plotly_chart(experiments_chart(rows), use_container_width=True, config={"displayModeBar": False})
+        with st.expander("Show the numbers"):
+            st.dataframe(numbers_table(rows), hide_index=True, use_container_width=True)
+
         lines = "".join(f'<li>{s["comparison"]}: {s["difference"] * 100:+.1f} points '
-                        f'(p = {s["p_value"]:.4f}{", a real difference" if s["p_value"] < 0.05 else ", could be luck"})</li>'
+                        f'(p = {s["p_value"]:.2g}{", a real difference" if s["p_value"] < 0.05 else ", could be luck"})</li>'
                         for s in results["significance"])
-        st.markdown(f'<div class="callout"><b>Paired t-tests over 5 seeds</b><ul>{lines}</ul></div>',
+        st.markdown(f'<div class="callout"><b>Paired t-tests over 5 seeds, laptop test set</b><ul>{lines}</ul></div>',
                     unsafe_allow_html=True)
 
         st.markdown("### On new ground, the highlighter stumbles and the judge holds")
-        st.markdown('<p class="quiet">Final model. Words for feelings travel well between domains; '
+        st.markdown('<p class="quiet">Final model, 1 run. Words for feelings travel well between domains; '
                     'names of product parts do not.</p>', unsafe_allow_html=True)
         st.plotly_chart(domain_chart(results), use_container_width=True, config={"displayModeBar": False})
+        with st.expander("Show the numbers"):
+            final = next(e for e in results["experiments"] if e["name"].startswith("final"))
+            st.dataframe(pd.DataFrame([{"test set": name, **{METRIC_NAMES[k]: final[key][k] for k in METRIC_NAMES}}
+                                       for name, key in TEST_SETS.items()]).round(2),
+                         hide_index=True, use_container_width=True)
 
 # --- 4. Premium fashion
 with fashion_tab:
@@ -434,23 +498,29 @@ with fashion_tab:
         st.info(f"Summary not found (`{LUXURY_SUMMARY}`). Run `python -m src.luxury analyze` and set LUXURY_SUMMARY.")
     else:
         summary = pd.read_csv(LUXURY_SUMMARY)
-        min_mentions = st.slider("Show aspects mentioned at least", 20, 150, 40, step=10)
+        min_mentions = st.slider("Show aspects mentioned at least", 20, 150, 60, step=10)
         shown = summary[summary["mentions"] >= min_mentions]
+        st.markdown('<p class="quiet">Bar length is the number of opinions; the percentage, which also sets the '
+                    'order, is the share that are positive.</p>', unsafe_allow_html=True)
         st.plotly_chart(opinion_chart(shown), use_container_width=True, config={"displayModeBar": False})
         st.markdown(ranked_lists(shown), unsafe_allow_html=True)
         st.markdown('<p class="callout">Look and quality win, the practical parts lose: straps, bands and '
                     'batteries. Some product names (dress, bag, watch) appear as aspects: a known error, learned '
                     'from restaurant reviews where dishes count as aspects.</p>', unsafe_allow_html=True)
+        with st.expander("Show the numbers"):
+            st.dataframe(shown, hide_index=True, use_container_width=True)
 
-# --- 5. A pile of reviews
-with pile_tab:
-    st.markdown("### Read a whole pile at once")
+# --- 5. A file of reviews
+with file_tab:
+    st.markdown("### Analyse a whole file at once")
     st.markdown(f'<p class="quiet">Upload a CSV with one review per row (a column named <i>text</i>, '
                 f'or the first column). Up to {MAX_FILE_ROWS} reviews.</p>', unsafe_allow_html=True)
     uploaded = st.file_uploader("CSV file", type=["csv"], label_visibility="collapsed")
-    if uploaded is not None:
+    use_sample = SAMPLE_REVIEWS.exists() and st.button("Try it with 200 sample premium fashion reviews")
+    source = uploaded if uploaded is not None else (SAMPLE_REVIEWS if use_sample else None)
+    if source is not None:
         try:
-            frame = pd.read_csv(uploaded)
+            frame = pd.read_csv(source)
         except Exception as error:  # a broken file shows a message instead of crashing the app
             st.error(f"This file could not be read as CSV ({error}). Check that it is a comma-separated file.")
             frame = None
@@ -472,7 +542,11 @@ with pile_tab:
             if not pile.empty:
                 st.plotly_chart(opinion_chart(pile.head(15)), use_container_width=True,
                                 config={"displayModeBar": False})
-                st.markdown(ranked_lists(pile[pile["mentions"] >= 2] if (pile["mentions"] >= 2).any() else pile),
-                            unsafe_allow_html=True)
+                frequent = pile[pile["mentions"] >= 2]
+                st.markdown(ranked_lists(frequent if not frequent.empty else pile), unsafe_allow_html=True)
                 st.download_button("Download the aspect summary (CSV)", pile.to_csv(index=False),
                                    file_name="aspect_summary.csv", mime="text/csv")
+
+st.markdown('<div class="footer">NLP final project by Edgar Gusching, CentraleSupélec × ESSEC. '
+            'Trained on SemEval-2014 Task 4 (laptop and restaurant reviews), tested on Amazon Reviews 2023 '
+            '(premium fashion).</div>', unsafe_allow_html=True)
