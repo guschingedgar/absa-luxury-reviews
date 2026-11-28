@@ -82,13 +82,15 @@ Joint: extraction −0.069 (p = 0.0001), sentiment unchanged (p = 0.87).
 | laptops | 0.8308 | 0.8229 | 0.6846 |
 | restaurants | 0.8823 | 0.8759 | 0.7825 |
 
-### Premium fashion test set (118 labelled sentences, 58 aspects), 2026-11-28
-| Model | Extraction F1 | Sentiment acc | End-to-end F1 |
-|---|---:|---:|---:|
-| Baseline: BERT, laptops only (seed 42) | 0.6772 | 0.8276 | 0.5669 |
-| Final: RoBERTa, laptops + restaurants (seed 42) | 0.6259 | 0.9138 | 0.5850 |
+### Premium fashion test set (118 labelled sentences, 59 aspects), 2026-11-28
+| Model | Extraction F1 | Sentiment acc | End-to-end F1 | Wrong aspects | of which product names |
+|---|---:|---:|---:|---:|---:|
+| Baseline: BERT, laptops only (seed 42) | 0.6875 | 0.8305 | 0.5781 | 25 | 3 |
+| Final: RoBERTa, laptops + restaurants (seed 42) | 0.6351 | 0.9153 | 0.5946 | 42 | 11 |
 
-Only 58 aspects: differences of a few points are within noise.
+Product names wrongly predicted as aspects by the final model: earrings ×6, dress ×2, ring ×2, bag ×1
+(restaurant training labels food items as aspects → negative transfer to fashion).
+Only 59 aspects: differences of a few points are within noise.
 Analysis of all 10,434 sentences: 4,906 with at least one aspect, 1,883 distinct aspects.
 Most positive: look (96% positive), fit (87%), quality (86%). Most negative: battery (25% positive),
 band (32%), strap (37%). Product names (umbrella, dress, bag, watch) appear among predicted aspects.
