@@ -1,0 +1,38 @@
+# Project plan — 3 weeks, solo
+
+Rule: write the report **as you go**, one section per week. Week 3 is already full.
+
+## Week 1 — Data and pipeline baseline
+- [x] Repo structure matching the brief
+- [x] Download SemEval-2014 with checksums
+- [x] Preprocessing: XML → tokens + BIO tags + aspect pairs (with tests)
+- [x] Metrics: extraction F1, sentiment accuracy/macro-F1, pair F1 (with tests)
+- [ ] Run `notebooks/exploration.ipynb`, write down observations
+- [ ] Write `AspectExtractor` (models/baseline.py) + sub-word label alignment
+- [ ] Write `AspectSentimentClassifier`
+- [ ] Write the training loop (src/training.py), first real F1 scores on laptops
+- [ ] Un-skip the forward-pass tests in tests/test_model.py
+- [ ] Report: Introduction + Methodology (dataset, preprocessing)
+
+## Week 2 — Joint model, ablations, error analysis
+- [ ] Write `JointABSA` (models/advanced.py)
+- [ ] Ablation 1: pipeline vs joint
+- [ ] Ablation 2: encoder (BERT vs RoBERTa / DeBERTa)
+- [ ] Ablation 3: training domain (laptops / restaurants / both → test on each)
+- [ ] 5 seeds per setting, mean ± std, significance tests
+- [ ] Export errors, categorise 100+ of them (notebooks/analysis.ipynb)
+- [ ] Report: Related Work (10+ papers), Experiments, Error Analysis
+
+## Week 3 — Luxury reviews, demo, delivery
+- [ ] Get luxury / fashion reviews, run the best model, aggregate per aspect
+- [ ] Optional but strong: hand-label ~100 luxury sentences → out-of-domain F1
+- [ ] Streamlit demo (checklist at the top of app.py)
+- [ ] Docker build tested
+- [ ] Report: Discussion, Conclusion, Abstract → export report.pdf
+- [ ] README final pass
+- [ ] Record the 10–15 min video
+- [ ] Send video + demo to the instructor
+
+## Decisions log
+- 2026-11-28 — Project 7 chosen, solo. Train/eval on SemEval-2014; luxury/fashion reviews for the out-of-domain demo.
+- 2026-11-28 — `conflict` aspects removed (standard in the literature).

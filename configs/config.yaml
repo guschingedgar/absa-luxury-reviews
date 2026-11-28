@@ -1,0 +1,26 @@
+# Every experiment is driven by this file. Copy it per ablation
+# (e.g. configs/ablation_roberta.yaml) instead of editing code.
+
+run_name: pipeline_bert_laptops
+seed: 42
+seeds_for_significance: [13, 42, 2026, 7, 99]   # 5 runs -> mean ± std + significance test
+
+data:
+  domains: [laptops]        # [laptops], [restaurants] or [laptops, restaurants]
+  processed_dir: data/processed
+  val_fraction: 0.1         # validation split taken from TRAIN (test stays untouched)
+  max_length: 128
+
+model:
+  type: pipeline            # pipeline | joint
+  encoder: bert-base-uncased  # ablation: roberta-base, microsoft/deberta-v3-base
+  dropout: 0.1
+  joint_sentiment_weight: 1.0  # lambda, joint model only
+
+training:
+  epochs: 5
+  batch_size: 16
+  learning_rate: 3.0e-5
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  output_dir: outputs
