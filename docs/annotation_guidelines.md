@@ -45,3 +45,13 @@ reviewer gives an opinion about**.
    about weight) are **not** labelled, as in SemEval. They are discussed in the report as
    a known limitation.
 6. If an aspect appears twice in the sentence, write it once.
+
+## How the luxury test set was built
+
+- Source: 120 sentences sampled by `python -m src.luxury prepare` (seed 42) from premium
+  fashion reviews (Amazon Reviews 2023, Amazon_Fashion, products ≥ $150), one sentence per review.
+- Pre-annotation: an LLM drafted labels following these guidelines and flagged 24 debatable cases.
+- Review: the author reviewed the draft, removed 2 non-English (Spanish) sentences and kept
+  the remaining labels.
+- Result: 118 sentences, 45 with at least one aspect, 58 aspects
+  (`data/luxury/annotation.csv`).
