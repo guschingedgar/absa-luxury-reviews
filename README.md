@@ -1,7 +1,7 @@
 # Aspect-Based Sentiment Analysis — from benchmarks to luxury reviews
 
 > NLP final project (CentraleSupélec × ESSEC, AIDAMS) — Project 7: Aspect-Based Sentiment Analysis for Product Reviews.
-> Status: 🚧 week 1 — data pipeline done, models in progress.
+> Status: 🚧 work in progress — pipeline model implemented, experiments running.
 
 ## Overview
 
@@ -43,7 +43,7 @@ Statistics (after removing the 166 `conflict` aspects, as is standard):
 
 **Preprocessing.** Sentences are split into word tokens with their character offsets. Aspect spans become BIO tags (`B-ASP`, `I-ASP`, `O`) for extraction; each (sentence, aspect) pair becomes one example for sentiment classification. 10% of each training set is held out for validation; the test sets are only used for final results.
 
-**Out-of-domain data (luxury / fashion):** *(source, size and cleaning to add in week 3)*
+**Out-of-domain data (luxury / fashion):** *(to be added)*
 
 ## Model Architecture
 

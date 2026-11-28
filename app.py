@@ -2,7 +2,7 @@
 
 Run:  streamlit run app.py
 
-Checklist from the brief (tick these off in week 3):
+Demo requirements from the brief:
 [ ] text box AND file upload (CSV of reviews -> aggregated dashboard)
 [ ] real-time prediction
 [ ] highlighted aspects (green / red / grey) + confidence scores
@@ -34,4 +34,4 @@ if st.button("Analyze"):
     if not text.strip():
         st.warning("Please enter a review first.")
     else:
-        st.info("Model not trained yet - plug in src.inference.ABSAPredictor here (week 3).")
+        st.info("Model not trained yet - ABSAPredictor not connected yet.")

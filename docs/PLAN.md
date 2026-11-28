@@ -1,6 +1,6 @@
 # Project plan — 3 weeks, solo
 
-Rule: write the report **as you go**, one section per week. Week 3 is already full.
+The report is written incrementally, one section per week.
 
 ## Week 1 — Data and pipeline baseline
 - [x] Repo structure matching the brief
