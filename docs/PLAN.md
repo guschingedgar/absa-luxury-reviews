@@ -11,7 +11,7 @@ The report is written incrementally, one section per week.
 - [x] Write `AspectExtractor` (models/baseline.py) + sub-word label alignment (src/data.py)
 - [x] Write `AspectSentimentClassifier`
 - [x] Write the training loop (src/training.py) + Colab notebook
-- [ ] Run notebooks/train_colab.ipynb on Colab → first real F1 scores on laptops
+- [x] Run notebooks/train_colab.ipynb on Colab → first real F1 scores on laptops
 - [x] Un-skip the forward-pass tests in tests/test_model.py
 - [ ] Report: Introduction + Methodology (dataset, preprocessing)
 
@@ -38,3 +38,9 @@ The report is written incrementally, one section per week.
 - 2026-11-28 — Project 7 chosen, solo. Train/eval on SemEval-2014; luxury/fashion reviews for the out-of-domain demo.
 - 2026-11-28 — `conflict` aspects removed (standard in the literature).
 - 2026-11-28 — Sub-word alignment: label the first piece of each word, -100 on the rest (standard choice).
+
+## Results log
+| Date | Run | Train | Test | Extraction F1 | Sentiment acc | End-to-end F1 | Notes |
+|---|---|---|---|---:|---:|---:|---|
+| 2026-11-28 | pipeline, bert-base, seed 42 | laptops | laptops | 0.7906 | 0.7539 | 0.6071 | 5 min on T4. Judge best at epoch 2, then overfits |
+| 2026-11-28 | pipeline, bert-base, seed 42 | laptops | restaurants | 0.3386 | 0.7839 | 0.3070 | Extraction collapses out of domain, sentiment transfers well |
