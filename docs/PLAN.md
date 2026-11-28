@@ -29,8 +29,8 @@ The report is written incrementally, one section per week.
 ## Week 3 — Luxury reviews, demo, delivery
 - [x] Final model config (RoBERTa, laptops + restaurants): configs/final.yaml
 - [x] Predictor (src/inference.py) and premium fashion pipeline (src/luxury.py): Amazon Reviews 2023, Amazon_Fashion, products ≥ $150
-- [ ] Run `src.luxury prepare` on Colab, label ~100 sentences (docs/annotation_guidelines.md)
-- [ ] Run `src.luxury evaluate` and `src.luxury analyze` with the final model
+- [x] Run `src.luxury prepare` on Colab (1,924 products, 3,000 reviews, 10,434 sentences, median price $199.95); 118 labelled sentences
+- [x] Run `src.luxury evaluate` and `src.luxury analyze` with the final model
 - [ ] Streamlit demo (checklist at the top of app.py)
 - [ ] Docker build tested
 - [ ] Report: Discussion, Conclusion, Abstract → export report.pdf
@@ -81,3 +81,14 @@ Joint: extraction −0.069 (p = 0.0001), sentiment unchanged (p = 0.87).
 |---|---:|---:|---:|
 | laptops | 0.8308 | 0.8229 | 0.6846 |
 | restaurants | 0.8823 | 0.8759 | 0.7825 |
+
+### Premium fashion test set (118 labelled sentences, 58 aspects), 2026-11-28
+| Model | Extraction F1 | Sentiment acc | End-to-end F1 |
+|---|---:|---:|---:|
+| Baseline: BERT, laptops only (seed 42) | 0.6772 | 0.8276 | 0.5669 |
+| Final: RoBERTa, laptops + restaurants (seed 42) | 0.6259 | 0.9138 | 0.5850 |
+
+Only 58 aspects: differences of a few points are within noise.
+Analysis of all 10,434 sentences: 4,906 with at least one aspect, 1,883 distinct aspects.
+Most positive: look (96% positive), fit (87%), quality (86%). Most negative: battery (25% positive),
+band (32%), strap (37%). Product names (umbrella, dress, bag, watch) appear among predicted aspects.
