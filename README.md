@@ -89,9 +89,11 @@ LUXURY_SUMMARY=outputs/luxury/analysis/luxury_aspect_summary.csv \
 streamlit run app.py
 ```
 
-Four tabs: analyse one review (aspects highlighted with sentiment and confidence, inference time,
-model size), analyse a CSV file of reviews (opinion summary per aspect, downloadable), premium
-fashion insights (results on 10,434 review sentences), and model information.
+Five tabs: *Read a review* (aspects highlighted in the text with their sentiment and confidence,
+inference time, model size), *Under the hood* (the B/I/O tag of every word, then the sentiment
+classifier's probabilities for each aspect), *Experiments* (ablation results and the domain-shift
+chart), *Premium fashion* (opinions per aspect over 10,434 review sentences) and *Read a pile of
+reviews* (upload a CSV, get the per-aspect summary).
 
 *(screenshot to add)*
 

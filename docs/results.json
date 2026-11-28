@@ -1,0 +1,30 @@
+{
+  "_about": "Summary of the experiments, used by the demo. Means over 5 seeds unless noted. Source: notebooks/train_colab.ipynb sections 11-12 and src.luxury evaluate.",
+  "experiments": [
+    {"name": "pipeline_bert_laptops", "label": "Baseline: BERT, laptops", "seeds": 5,
+     "laptops": {"extraction": 0.7862, "sentiment": 0.7677, "end_to_end": 0.6144},
+     "restaurants": {"extraction": 0.3292, "sentiment": 0.7959, "end_to_end": 0.3016}},
+    {"name": "joint_bert_laptops", "label": "Joint model: BERT, laptops", "seeds": 5,
+     "laptops": {"extraction": 0.7172, "sentiment": 0.7690, "end_to_end": 0.5751},
+     "restaurants": {"extraction": 0.3342, "sentiment": 0.8037, "end_to_end": 0.3155}},
+    {"name": "pipeline_roberta_laptops", "label": "RoBERTa, laptops", "seeds": 5,
+     "laptops": {"extraction": 0.8327, "sentiment": 0.8122, "end_to_end": 0.6825},
+     "restaurants": {"extraction": 0.5520, "sentiment": 0.8363, "end_to_end": 0.5076}},
+    {"name": "pipeline_bert_restaurants", "label": "BERT, restaurants", "seeds": 5,
+     "laptops": {"extraction": 0.3292, "sentiment": 0.7627, "end_to_end": 0.2678},
+     "restaurants": {"extraction": 0.8604, "sentiment": 0.8368, "end_to_end": 0.7294}},
+    {"name": "pipeline_bert_both", "label": "BERT, laptops + restaurants", "seeds": 5,
+     "laptops": {"extraction": 0.7928, "sentiment": 0.7777, "end_to_end": 0.6224},
+     "restaurants": {"extraction": 0.8704, "sentiment": 0.8529, "end_to_end": 0.7502}},
+    {"name": "final_pipeline_roberta_both", "label": "Final: RoBERTa, laptops + restaurants", "seeds": 1,
+     "laptops": {"extraction": 0.8308, "sentiment": 0.8229, "end_to_end": 0.6846},
+     "restaurants": {"extraction": 0.8823, "sentiment": 0.8759, "end_to_end": 0.7825},
+     "fashion": {"extraction": 0.6351, "sentiment": 0.9153, "end_to_end": 0.5946}}
+  ],
+  "fashion_baseline": {"label": "Baseline: BERT, laptops (seed 42)", "extraction": 0.6875, "sentiment": 0.8305, "end_to_end": 0.5781},
+  "significance": [
+    {"comparison": "Joint vs pipeline", "metric": "end-to-end F1, laptops", "difference": -0.0393, "p_value": 0.0011},
+    {"comparison": "RoBERTa vs BERT", "metric": "end-to-end F1, laptops", "difference": 0.0681, "p_value": 0.0006},
+    {"comparison": "Laptops + restaurants vs laptops", "metric": "end-to-end F1, laptops", "difference": 0.0080, "p_value": 0.59}
+  ]
+}

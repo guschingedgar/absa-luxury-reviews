@@ -22,16 +22,16 @@ def test_demo_runs_and_analyses_a_review(trained_run, tmp_path, monkeypatch):  #
 
     app = AppTest.from_file(APP, default_timeout=120).run()
     assert not app.exception
-    assert len(app.tabs) == 4
+    assert len(app.tabs) == 5
 
-    app.selectbox[0].select("Laptop").run()
+    app.text_area[0].input("The screen is amazing but the battery dies.").run()
     app.button[0].click().run()
     assert not app.exception
-    assert any("Inference time" in m.label for m in app.metric)
+    assert any("Read in" in m.value for m in app.markdown)
 
     app.text_area[0].input("").run()
     app.button[0].click().run()
-    assert any("write a review" in w.value for w in app.warning)
+    assert any("Write a review first" in w.value for w in app.warning)
 
 
 def test_demo_explains_missing_model(tmp_path, monkeypatch):

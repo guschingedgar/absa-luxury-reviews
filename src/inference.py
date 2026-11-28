@@ -56,9 +56,19 @@ class ABSAPredictor:
         """Aspects found in one text, each with a sentiment and a confidence."""
         return self.predict_many([text])[0]
 
-    @torch.no_grad()
+    def explain(self, text: str) -> dict:
+        """Show both stages for one sentence: the words with their B/I/O tags, then the aspects."""
+        aspects, tags = self._run([text])
+        words = [word for word, _, _ in tokenize_with_offsets(text)]
+        return {"words": words, "tags": tags[0], "aspects": aspects[0]}
+
     def predict_many(self, texts: list[str]) -> list[list[dict]]:
         """Same as predict(), for many texts at once (much faster on a GPU)."""
+        return self._run(texts)[0]
+
+    @torch.no_grad()
+    def _run(self, texts: list[str]) -> tuple[list[list[dict]], list[list[str]]]:
+        """Both stages for many texts. Returns (aspects per text, BIO tags per text)."""
         # 1) The highlighter finds the aspects, word by word
         words = [tokenize_with_offsets(text) for text in texts]
         examples = [{"tokens": [w for w, _, _ in ws], "tags": ["O"] * len(ws)} for ws in words]
@@ -75,7 +85,7 @@ class ABSAPredictor:
         # 3) The judge gives each aspect a sentiment and a confidence (probability)
         results: list[list[dict]] = [[] for _ in texts]
         if not found:
-            return results
+            return results, tags
         dataset = SentimentDataset(found, self.tokenizer, self.max_length)
         for indices, batch in batches(dataset, lambda b: pad_batch(b, self.tokenizer.pad_token_id)):
             logits = self.classifier(batch["input_ids"].to(self.device), batch["attention_mask"].to(self.device))
@@ -89,5 +99,6 @@ class ABSAPredictor:
                     "end": item["end"],
                     "sentiment": ID2POL[best],
                     "confidence": round(float(probabilities[row, best]), 4),
+                    "probabilities": {ID2POL[k]: round(float(probabilities[row, k]), 4) for k in ID2POL},
                 })
-        return results
+        return results, tags
