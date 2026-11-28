@@ -18,11 +18,11 @@ The report is written incrementally, one section per week.
 ## Week 2 — Joint model, ablations, error analysis
 - [x] Write `JointABSA` (models/advanced.py)
 - [x] Experiment configs, runner (resumable) and results/significance helpers
-- [ ] Run notebook section 10 (all experiments, ~2–3 h on Colab)
-- [ ] Ablation 1: pipeline vs joint
-- [ ] Ablation 2: encoder (BERT vs RoBERTa / DeBERTa)
-- [ ] Ablation 3: training domain (laptops / restaurants / both → test on each)
-- [ ] 5 seeds per setting, mean ± std, significance tests (sections 11–12)
+- [x] Run notebook section 10 (all experiments, 25 runs on Colab)
+- [x] Ablation 1: pipeline vs joint
+- [x] Ablation 2: encoder (BERT vs RoBERTa)
+- [x] Ablation 3: training domain (laptops / restaurants / both → test on each)
+- [x] 5 seeds per setting, mean ± std, significance tests (sections 11–12)
 - [ ] Export errors, categorise 100+ of them (notebooks/analysis.ipynb)
 - [ ] Report: Related Work (10+ papers), Experiments, Error Analysis
 
@@ -48,3 +48,27 @@ The report is written incrementally, one section per week.
 |---|---|---|---|---:|---:|---:|---|
 | 2026-11-28 | pipeline, bert-base, seed 42 | laptops | laptops | 0.7906 | 0.7539 | 0.6071 | 5 min on T4. Judge best at epoch 2, then overfits |
 | 2026-11-28 | pipeline, bert-base, seed 42 | laptops | restaurants | 0.3386 | 0.7839 | 0.3070 | Extraction collapses out of domain, sentiment transfers well |
+
+### All experiments, 5 seeds each (mean ± std), 2026-11-28
+
+Test set: laptops
+| Experiment | Extraction F1 | Sentiment acc | Sentiment macro-F1 | End-to-end F1 |
+|---|---|---|---|---|
+| pipeline_bert_laptops (baseline) | 0.7862 ± 0.0099 | 0.7677 ± 0.0114 | 0.7214 ± 0.0125 | 0.6144 ± 0.0072 |
+| joint_bert_laptops | 0.7172 ± 0.0062 | 0.7690 ± 0.0093 | 0.7240 ± 0.0131 | 0.5751 ± 0.0060 |
+| pipeline_roberta_laptops | 0.8327 ± 0.0056 | 0.8122 ± 0.0120 | 0.7755 ± 0.0186 | 0.6825 ± 0.0108 |
+| pipeline_bert_restaurants | 0.3292 ± 0.0497 | 0.7627 ± 0.0071 | 0.7110 ± 0.0125 | 0.2678 ± 0.0389 |
+| pipeline_bert_both | 0.7928 ± 0.0095 | 0.7777 ± 0.0144 | 0.7325 ± 0.0158 | 0.6224 ± 0.0162 |
+
+Test set: restaurants
+| Experiment | Extraction F1 | Sentiment acc | Sentiment macro-F1 | End-to-end F1 |
+|---|---|---|---|---|
+| pipeline_bert_laptops (baseline) | 0.3292 ± 0.0307 | 0.7959 ± 0.0071 | 0.6881 ± 0.0105 | 0.3016 ± 0.0288 |
+| joint_bert_laptops | 0.3342 ± 0.0559 | 0.8037 ± 0.0098 | 0.6985 ± 0.0224 | 0.3155 ± 0.0548 |
+| pipeline_roberta_laptops | 0.5520 ± 0.0242 | 0.8363 ± 0.0083 | 0.7294 ± 0.0254 | 0.5076 ± 0.0231 |
+| pipeline_bert_restaurants | 0.8604 ± 0.0069 | 0.8368 ± 0.0064 | 0.7487 ± 0.0188 | 0.7294 ± 0.0126 |
+| pipeline_bert_both | 0.8704 ± 0.0066 | 0.8529 ± 0.0067 | 0.7758 ± 0.0110 | 0.7502 ± 0.0058 |
+
+Paired t-tests vs baseline (laptops test set, end-to-end F1): joint −0.039 (p = 0.001, worse);
+RoBERTa +0.068 (p = 0.0006, better); both domains no significant difference on laptops.
+Joint: extraction −0.069 (p = 0.0001), sentiment unchanged (p = 0.87).
