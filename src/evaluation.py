@@ -59,6 +59,8 @@ def extraction_f1(gold_tags: list[list[str]], pred_tags: list[list[str]]) -> dic
 
 def sentiment_scores(gold: list[str], pred: list[str]) -> dict[str, float]:
     """Accuracy and macro-F1 for aspect sentiment classification."""
+    if not gold:  # nothing to score (e.g. a tiny validation set with no aspects)
+        return {"accuracy": 0.0, "macro_f1": 0.0}
     return {
         "accuracy": float(accuracy_score(gold, pred)),
         "macro_f1": float(f1_score(gold, pred, average="macro", zero_division=0)),

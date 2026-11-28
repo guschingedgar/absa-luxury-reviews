@@ -56,10 +56,14 @@ Hyperparameters live in `configs/config.yaml`. *(add the tuning procedure and th
 
 ## Training
 
+On a GPU (easiest: open `notebooks/train_colab.ipynb` in Google Colab):
+
 ```bash
-python -m src.training --config configs/config.yaml --model pipeline
-python -m src.training --config configs/config.yaml --model joint
+python -m src.training --config configs/config.yaml --seed 42 --save-model
+python -m src.training --config configs/config.yaml --limit 64 --epochs 1   # quick check
 ```
+
+Each run writes `outputs/<run_name>/seed_<seed>/metrics.json` (scores and training history) and `predictions_<domain>.jsonl` (every test sentence with correct and predicted aspects).
 
 ## Evaluation
 
@@ -101,11 +105,13 @@ Then open http://localhost:8501.
 │   └── utils.py          # seeding, device, parameter count
 ├── src/
 │   ├── preprocessing.py  # XML → tokens, BIO tags, aspect pairs
+│   ├── data.py           # word → BERT piece label alignment, datasets
 │   ├── training.py       # training entry point
 │   ├── evaluation.py     # extraction F1, sentiment scores, pair F1
 │   └── inference.py      # predictor used by the demo
 ├── notebooks/
 │   ├── exploration.ipynb # dataset statistics and examples
+│   ├── train_colab.ipynb # trains the model on a Colab GPU
 │   └── analysis.ipynb    # results, significance tests, error analysis
 ├── configs/config.yaml   # all hyperparameters
 ├── tests/                # unit tests (preprocessing, metrics, models)

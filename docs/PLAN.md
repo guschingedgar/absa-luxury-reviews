@@ -10,7 +10,8 @@ Rule: write the report **as you go**, one section per week. Week 3 is already fu
 - [ ] Run `notebooks/exploration.ipynb`, write down observations
 - [x] Write `AspectExtractor` (models/baseline.py) + sub-word label alignment (src/data.py)
 - [x] Write `AspectSentimentClassifier`
-- [ ] Write the training loop (src/training.py), first real F1 scores on laptops
+- [x] Write the training loop (src/training.py) + Colab notebook
+- [ ] Run notebooks/train_colab.ipynb on Colab → first real F1 scores on laptops
 - [x] Un-skip the forward-pass tests in tests/test_model.py
 - [ ] Report: Introduction + Methodology (dataset, preprocessing)
 

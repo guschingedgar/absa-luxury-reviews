@@ -110,7 +110,8 @@ class SentimentDataset(Dataset):
             truncation="only_first",  # if too long, cut the sentence, never the aspect
             max_length=max_length,
         )
-        self.labels = [POL2ID[ex["label"]] for ex in examples]
+        # Examples without a label (new reviews at prediction time) get IGNORE
+        self.labels = [POL2ID[ex["label"]] if "label" in ex else IGNORE for ex in examples]
 
     def __len__(self) -> int:
         return len(self.examples)
