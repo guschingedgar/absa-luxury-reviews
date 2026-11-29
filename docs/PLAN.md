@@ -19,6 +19,8 @@ The report is written incrementally, one section per week.
 - [x] Write `JointABSA` (models/advanced.py)
 - [x] Experiment configs, runner (resumable) and results/significance helpers
 - [x] Run notebook section 10 (all experiments, 25 runs on Colab)
+- [x] Simple non-neural baseline: dictionary + majority sentiment (src/baselines.py)
+- [ ] Learning-rate search 2e-5 / 3e-5 / 5e-5, 3 seeds, selected on validation (configs/tuning)
 - [x] Ablation 1: pipeline vs joint
 - [x] Ablation 2: encoder (BERT vs RoBERTa)
 - [x] Ablation 3: training domain (laptops / restaurants / both → test on each)
@@ -96,3 +98,13 @@ Only 59 aspects: differences of a few points are within noise.
 Analysis of all 10,434 sentences: 4,906 with at least one aspect, 1,883 distinct aspects.
 Most positive: look (96% positive), fit (87%), quality (86%). Most negative: battery (25% positive),
 band (32%), strap (37%). Product names (umbrella, dress, bag, watch) appear among predicted aspects.
+
+### Simple baseline: dictionary of training aspects + majority sentiment (positive), 2026-11-29
+| Trained on | Test set | Extraction F1 | Sentiment acc | End-to-end F1 |
+|---|---|---:|---:|---:|
+| laptops | laptops | 0.5556 | 0.5345 | 0.3468 |
+| laptops | restaurants | 0.2232 | 0.6500 | 0.1586 |
+| laptops | premium fashion | 0.5109 | 0.6441 | 0.3942 |
+| laptops + restaurants | laptops | 0.5229 | 0.5345 | 0.3270 |
+| laptops + restaurants | restaurants | 0.6094 | 0.6500 | 0.3986 |
+| laptops + restaurants | premium fashion | 0.4605 | 0.6441 | 0.3553 |

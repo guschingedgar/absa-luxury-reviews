@@ -76,3 +76,29 @@ def compare(runs: pd.DataFrame, experiment_a: str, experiment_b: str, test_domai
             "significant (p < 0.05)": bool(p_value < 0.05),
         })
     return pd.DataFrame(rows).set_index("metric").round(4)
+
+
+def tuning_table(output_dir: str | Path, run_names: dict[str, str], seeds: list[int]) -> pd.DataFrame:
+    """Learning-rate search: best VALIDATION scores (not test), mean ± std over seeds.
+
+    Args:
+        run_names: {label shown in the table: run_name}, e.g. {"3e-5": "pipeline_bert_laptops"}.
+    """
+    rows = []
+    for label, run_name in run_names.items():
+        extractor, classifier = [], []
+        for seed in seeds:
+            path = Path(output_dir) / run_name / f"seed_{seed}" / "metrics.json"
+            if not path.exists():
+                continue
+            history = json.loads(path.read_text(encoding="utf-8"))["history"]
+            extractor.append(max(epoch["val_score"] for epoch in history["extractor"]))
+            classifier.append(max(epoch["val_score"] for epoch in history["classifier"]))
+        if extractor:
+            rows.append({
+                "learning rate": label,
+                "seeds": len(extractor),
+                "val extraction F1": f"{pd.Series(extractor).mean():.4f} ± {pd.Series(extractor).std():.4f}",
+                "val sentiment macro-F1": f"{pd.Series(classifier).mean():.4f} ± {pd.Series(classifier).std():.4f}",
+            })
+    return pd.DataFrame(rows).set_index("learning rate")
