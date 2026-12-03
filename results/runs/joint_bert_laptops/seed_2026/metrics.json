@@ -1,0 +1,104 @@
+{
+  "run_name": "joint_bert_laptops",
+  "seed": 2026,
+  "config": {
+    "run_name": "joint_bert_laptops",
+    "seed": 2026,
+    "seeds_for_significance": [
+      13,
+      42,
+      2026,
+      7,
+      99
+    ],
+    "data": {
+      "domains": [
+        "laptops"
+      ],
+      "processed_dir": "data/processed",
+      "val_fraction": 0.1,
+      "max_length": 128
+    },
+    "model": {
+      "type": "joint",
+      "encoder": "bert-base-uncased",
+      "dropout": 0.1,
+      "joint_sentiment_weight": 1.0
+    },
+    "training": {
+      "epochs": 5,
+      "batch_size": 16,
+      "learning_rate": 3e-05,
+      "weight_decay": 0.01,
+      "warmup_ratio": 0.1,
+      "output_dir": "/content/drive/MyDrive/absa-luxury-reviews/outputs"
+    }
+  },
+  "train_minutes": 2.45,
+  "parameters": {
+    "joint": 109486854
+  },
+  "history": {
+    "joint": [
+      {
+        "epoch": 1,
+        "train_loss": 1.1878184092252753,
+        "val_score": 0.12837837837837837
+      },
+      {
+        "epoch": 2,
+        "train_loss": 0.5583985855066499,
+        "val_score": 0.38073394495412843
+      },
+      {
+        "epoch": 3,
+        "train_loss": 0.27507475382366847,
+        "val_score": 0.5352112676056338
+      },
+      {
+        "epoch": 4,
+        "train_loss": 0.14199238260774766,
+        "val_score": 0.6078886310904872
+      },
+      {
+        "epoch": 5,
+        "train_loss": 0.08118864972967395,
+        "val_score": 0.5953488372093022
+      }
+    ]
+  },
+  "test": {
+    "laptops": {
+      "extraction": {
+        "precision": 0.7033132530120482,
+        "recall": 0.731974921630094,
+        "f1": 0.717357910906298
+      },
+      "sentiment": {
+        "accuracy": 0.7617554858934169,
+        "macro_f1": 0.7144330243397685
+      },
+      "end_to_end": {
+        "precision": 0.5542168674698795,
+        "recall": 0.5768025078369906,
+        "f1": 0.565284178187404
+      }
+    },
+    "restaurants": {
+      "extraction": {
+        "precision": 0.8565217391304348,
+        "recall": 0.17589285714285716,
+        "f1": 0.29185185185185186
+      },
+      "sentiment": {
+        "accuracy": 0.7946428571428571,
+        "macro_f1": 0.6957051331731638
+      },
+      "end_to_end": {
+        "precision": 0.7869565217391304,
+        "recall": 0.16160714285714287,
+        "f1": 0.2681481481481482
+      }
+    }
+  }
+}

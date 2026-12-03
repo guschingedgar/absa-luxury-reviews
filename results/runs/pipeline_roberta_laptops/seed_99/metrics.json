@@ -1,0 +1,132 @@
+{
+  "run_name": "pipeline_roberta_laptops",
+  "seed": 99,
+  "config": {
+    "run_name": "pipeline_roberta_laptops",
+    "seed": 99,
+    "seeds_for_significance": [
+      13,
+      42,
+      2026,
+      7,
+      99
+    ],
+    "data": {
+      "domains": [
+        "laptops"
+      ],
+      "processed_dir": "data/processed",
+      "val_fraction": 0.1,
+      "max_length": 128
+    },
+    "model": {
+      "type": "pipeline",
+      "encoder": "roberta-base",
+      "dropout": 0.1,
+      "joint_sentiment_weight": 1.0
+    },
+    "training": {
+      "epochs": 5,
+      "batch_size": 16,
+      "learning_rate": 3e-05,
+      "weight_decay": 0.01,
+      "warmup_ratio": 0.1,
+      "output_dir": "/content/drive/MyDrive/absa-luxury-reviews/outputs"
+    }
+  },
+  "train_minutes": 4.56,
+  "parameters": {
+    "extractor": 124647939,
+    "classifier": 124647939
+  },
+  "history": {
+    "extractor": [
+      {
+        "epoch": 1,
+        "train_loss": 0.23274378762255574,
+        "val_score": 0.7231404958677686
+      },
+      {
+        "epoch": 2,
+        "train_loss": 0.05724030714698656,
+        "val_score": 0.7870967741935484
+      },
+      {
+        "epoch": 3,
+        "train_loss": 0.032947320135061214,
+        "val_score": 0.8051391862955032
+      },
+      {
+        "epoch": 4,
+        "train_loss": 0.017388047706295172,
+        "val_score": 0.7949260042283298
+      },
+      {
+        "epoch": 5,
+        "train_loss": 0.009733730016430558,
+        "val_score": 0.810126582278481
+      }
+    ],
+    "classifier": [
+      {
+        "epoch": 1,
+        "train_loss": 0.8649992154527256,
+        "val_score": 0.6440811963466645
+      },
+      {
+        "epoch": 2,
+        "train_loss": 0.5036589167159022,
+        "val_score": 0.7239892586125457
+      },
+      {
+        "epoch": 3,
+        "train_loss": 0.30325454494823484,
+        "val_score": 0.7825094991638619
+      },
+      {
+        "epoch": 4,
+        "train_loss": 0.18580203382333896,
+        "val_score": 0.7937118159841771
+      },
+      {
+        "epoch": 5,
+        "train_loss": 0.10804548005943136,
+        "val_score": 0.7527513171198978
+      }
+    ]
+  },
+  "test": {
+    "laptops": {
+      "extraction": {
+        "precision": 0.8269525267993875,
+        "recall": 0.8463949843260188,
+        "f1": 0.8365608055770721
+      },
+      "sentiment": {
+        "accuracy": 0.7931034482758621,
+        "macro_f1": 0.7457742516080414
+      },
+      "end_to_end": {
+        "precision": 0.663093415007657,
+        "recall": 0.6786833855799373,
+        "f1": 0.6707978311386522
+      }
+    },
+    "restaurants": {
+      "extraction": {
+        "precision": 0.8938223938223938,
+        "recall": 0.4133928571428571,
+        "f1": 0.5653235653235652
+      },
+      "sentiment": {
+        "accuracy": 0.8223214285714285,
+        "macro_f1": 0.6845831608994953
+      },
+      "end_to_end": {
+        "precision": 0.8243243243243243,
+        "recall": 0.38125,
+        "f1": 0.5213675213675214
+      }
+    }
+  }
+}

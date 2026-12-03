@@ -7,7 +7,7 @@ The report is written incrementally, one section per week.
 - [x] Download SemEval-2014 with checksums
 - [x] Preprocessing: XML → tokens + BIO tags + aspect pairs (with tests)
 - [x] Metrics: extraction F1, sentiment accuracy/macro-F1, pair F1 (with tests)
-- [ ] Run `notebooks/exploration.ipynb`, write down observations
+- [x] Run `notebooks/exploration.ipynb` (saved with its outputs)
 - [x] Write `AspectExtractor` (models/baseline.py) + sub-word label alignment (src/data.py)
 - [x] Write `AspectSentimentClassifier`
 - [x] Write the training loop (src/training.py) + Colab notebook
