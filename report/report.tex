@@ -1,0 +1,478 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Page layout and fonts ----------
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath}
+
+% Paragraphs: indented first line, with a little space between paragraphs
+\setlength{\parindent}{1.5em}
+\setlength{\parskip}{0.45em}
+
+% ---------- Tables, figures, lists ----------
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage[font=small,labelfont=bf,skip=6pt]{caption}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{float}
+
+% ---------- Colours, diagrams, charts ----------
+\usepackage{xcolor}
+\definecolor{accent}{HTML}{4B3B8F}
+\definecolor{barA}{HTML}{7A52C7}
+\definecolor{barB}{HTML}{F47230}
+\definecolor{barC}{HTML}{2A9D8F}
+\definecolor{todo}{HTML}{FFF4D6}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ---------- Section headings ----------
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.2em}{0.5em}
+\titlespacing*{\subsection}{0pt}{0.9em}{0.3em}
+
+% Bold run-in heading at the start of a paragraph
+\newcommand{\hd}[1]{\begin{tabular}[b]{@{}c@{}}#1\end{tabular}}
+\newcommand{\para}[1]{\textbf{#1}\hspace{0.4em}}
+
+% Box for the part that is still to be completed
+\usepackage[most]{tcolorbox}
+\newtcolorbox{todobox}{colback=todo,colframe=barB,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\usepackage{ragged2e}
+\usepackage{tocloft}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\contentsname}{Table of Contents}
+\setlength{\cftbeforesecskip}{6pt}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{1.2cm}
+{\large\scshape CentraleSup\'elec $\times$ ESSEC Business School\par}
+\vspace{0.2cm}
+{\normalsize Bachelor in Artificial Intelligence, Data and Management Sciences (AIDAMS)\par}
+\vspace{1.6cm}
+{\rule{\textwidth}{0.8pt}\par}
+\vspace{0.5cm}
+{\LARGE\bfseries Aspect-Based Sentiment Analysis:\\[4pt] from Benchmarks to Premium Fashion Reviews\par}
+\vspace{0.4cm}
+{\rule{\textwidth}{0.8pt}\par}
+\vspace{1.0cm}
+{\large Edgar Gusching\par}
+\vspace{0.3cm}
+{\normalsize Natural Language Processing \textperiodcentered{} Final Project\par}
+\vspace{0.2cm}
+{\normalsize December 2026\par}
+\vspace{1.4cm}
+\begin{minipage}{0.86\textwidth}
+\centering{\bfseries Abstract\par}
+\vspace{0.3cm}
+\small
+
+% =====================================================================
+\justifying\noindent Aspect-based sentiment analysis (ABSA) finds the features a review talks about and the opinion given on each one. On the SemEval-2014 Task~4 laptop and restaurant datasets, I compare a two-stage pipeline, in which one BERT model tags aspect terms and a second one classifies their sentiment, with a joint model in which both tasks share one encoder, and with a dictionary baseline. Over five seeds with paired t-tests, the pipeline beats the joint model on end-to-end F1 (0.614 against 0.575, $p = 0.001$); the whole gap comes from aspect extraction, while sentiment accuracy is unchanged. RoBERTa adds 6.8 points over BERT ($p < 0.001$), and training on both domains prevents the collapse of extraction on an unseen domain. The final model, RoBERTa trained on both domains, reaches 0.685 end-to-end F1 on laptops and 0.783 on restaurants. On a new test set of 118 labelled premium fashion sentences, sentiment accuracy stays high at 0.915 but extraction falls to 0.635, mostly because the model tags product names such as `earrings' as aspects, a habit learned from restaurant data. An analysis of 142 errors confirms that most failures come from finding aspects rather than judging them.
+\end{minipage}
+\vfill
+\end{titlepage}
+
+% ---------- Table of contents on page 2 ----------
+\setcounter{page}{2}
+\tableofcontents
+\clearpage
+
+
+% =====================================================================
+\section{Introduction}
+
+A star rating tells a brand whether a customer is satisfied, but not why. A review such as ``The dial is stunning but the strap started peeling after a month'' contains two opinions about two parts of the same product, and averaging them into a single score loses exactly the information the brand needs. Aspect-based sentiment analysis, or ABSA, recovers this information in two steps. Aspect term extraction, or ATE, finds the words that name a feature, here `dial' and `strap'. Aspect sentiment classification, or ASC, then gives each of them a polarity: positive, negative or neutral.
+
+My motivation for this project is premium fashion. Brands in this sector receive thousands of reviews about materials, finishes and fit, and they want to know which parts of a product customers like and which they complain about. Since no labelled ABSA dataset exists for this sector, a model has to be trained on public benchmarks and then applied to fashion reviews. How well each of the two steps survives this change of domain is therefore a practical question, not only an academic one.
+
+The project answers three research questions:
+\begin{enumerate}[leftmargin=2.2em]
+  \item \textbf{RQ1, architecture.} Does a joint model, which shares one encoder between the two steps, perform better than a pipeline of two separate models?
+  \item \textbf{RQ2, encoder and data.} How much do the choice of pre-trained encoder, BERT or RoBERTa, and the choice of training domain, laptops, restaurants or both, matter?
+  \item \textbf{RQ3, transfer.} How well does a model trained on laptop and restaurant reviews work on premium fashion reviews, and which of the two steps fails first?
+\end{enumerate}
+
+To answer them, I make four contributions: a controlled comparison of six model configurations, tested for statistical significance; a new test set of 118 labelled premium fashion sentences taken from Amazon Reviews 2023; a study of 142 errors sorted into categories; and an interactive demo that runs the final model on any review.
+
+% =====================================================================
+\section{Related Work}
+
+\para{Task and datasets.} Mining opinions at the level of product features goes back to Hu and Liu~\cite{hu2004}, who extracted the most frequent product features from customer reviews; my dictionary baseline follows the same idea. The SemEval-2014 Task~4 shared task~\cite{pontiki2014} then defined the benchmark still used today, with laptop and restaurant reviews annotated for aspect terms and their polarity. SemEval-2015~\cite{pontiki2015} and SemEval-2016~\cite{pontiki2016} extended it to aspect categories and to more languages, and Zhang et al.~\cite{zhang2022} give a recent survey of the tasks and methods that followed.
+
+\para{From hand-built features to pre-trained encoders.} Early neural models for ASC added an attention layer to an LSTM that was given the aspect as input~\cite{wang2016}, and Zhang et al.~\cite{zhang2019} later used graph convolutions over the dependency tree to connect each aspect to its opinion words. Pre-trained transformers then changed the field. BERT~\cite{devlin2019} and RoBERTa~\cite{liu2019}, a version of BERT trained on more data, for longer and with dynamic masking, are now behind most strong systems. RQ2 compares these two encoders directly.
+
+\para{Pipeline versus joint models.} Sun et al.~\cite{sun2019} showed that BERT handles ASC well when it is framed as a sentence-pair task, with the aspect given as a second segment, and my pipeline classifier follows this design. Xu et al.~\cite{xu2019} continued training BERT on review text before using it for both ATE and ASC. For the full task, Li et al.~\cite{li2019} predicted aspects and polarities together on top of BERT, whereas Hu et al.~\cite{hu2019} first extracted the aspect spans and then classified them, and found this pipeline-style approach stronger. RQ1 revisits this question in a controlled setting, in which both designs use the same encoder and the same training budget.
+
+\para{Domain shift.} Gururangan et al.~\cite{gururangan2020} showed that continuing to pre-train a model on text from the target domain helps when that domain differs from the original pre-training data. My out-of-domain test uses the Amazon Reviews 2023 corpus of Hou et al.~\cite{hou2024}. As far as I know, its premium fashion reviews have never been annotated for ABSA.
+
+\para{Evaluation practice.} Reimers and Gurevych~\cite{reimers2017} showed that the results of neural NLP models can change a lot from one random seed to another, and recommended reporting the spread of scores rather than a single run. Dror et al.~\cite{dror2018} review how to test statistical significance in NLP. I follow both recommendations: every configuration is trained with five seeds and compared with paired t-tests.
+
+% =====================================================================
+\section{Methodology}
+
+\subsection{Data}
+
+All models are trained on SemEval-2014 Task~4~\cite{pontiki2014}, which contains English sentences from laptop and restaurant reviews. Each sentence is annotated with its aspect terms, their character position in the sentence and their polarity. I use the official training and test files and, as is standard, remove the 166 aspects labelled `conflict', which carry both a positive and a negative opinion. For each run, 10\% of the training sentences are set aside at random as a validation set. The split is made by sentence, so that no sentence gives aspects to both sides, and the test sets are used only for the final results. Table~\ref{tab:data} summarises the data.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Split & Sentences & $\geq$1 aspect & $\geq$2 aspects & Aspects & Positive & Negative & Neutral \\
+\midrule
+Laptops train      & 3,045 & 1,462 & 545 & 2,313 &   987 & 866 & 460 \\
+Laptops test       &   800 &   411 & 152 &   638 &   341 & 128 & 169 \\
+Restaurants train  & 3,041 & 1,978 & 970 & 3,602 & 2,164 & 805 & 633 \\
+Restaurants test   &   800 &   600 & 315 & 1,120 &   728 & 196 & 196 \\
+\bottomrule
+\end{tabular}
+\caption{SemEval-2014 Task~4 data after removing the `conflict' aspects.}
+\label{tab:data}
+\end{table}
+
+The out-of-domain data comes from the `Amazon Fashion' category of Amazon Reviews 2023~\cite{hou2024}. Amazon does not mark products as luxury, so I use price as an approximation and keep products priced at \$150 or more: 1,924 products, mostly watches, jewellery and handbags, with a median price of \$199.95 in the sample. From these products I take 3,000 reviews and split them into 10,434 sentences. I then sampled 120 of these sentences for labelling, one per review and between 5 and 40 words long, following the SemEval guidelines. An LLM drafted the labels and flagged the debatable cases; I reviewed every label, removed two sentences that were not in English and corrected one inconsistent label. The final set has 118 sentences with 59 aspects (38 positive, 16 negative and 5 neutral).
+
+\subsection{Preprocessing}
+
+Each sentence is first split into words, keeping the character position of each word. For extraction, every word receives a BIO tag: \texttt{B-ASP} for the first word of an aspect, \texttt{I-ASP} for the following words of the same aspect, and \texttt{O} for words outside any aspect. Transformer tokenisers cut rare words into smaller sub-word pieces, so the word labels have to be aligned with these pieces. The first piece of each word keeps the word's label, while the other pieces, the special tokens and the padding receive the label $-100$, which the loss function ignores. For sentiment classification, each sentence and aspect pair is encoded as \texttt{[CLS] sentence [SEP] aspect [SEP]}. When this input is longer than 128 pieces, the sentence is shortened and the aspect is always kept.
+
+\subsection{Models}
+
+\para{Pipeline.} The pipeline uses two separate models that share no weights. The aspect extractor is an encoder followed by dropout and a linear layer that predicts a BIO tag for every piece. The sentiment classifier is a second encoder that reads the sentence-pair input and predicts the polarity from the vector at the first position, the \texttt{[CLS]} token. At prediction time, every aspect found by the extractor is passed on to the classifier, as shown at the top of Figure~\ref{fig:arch}.
+
+\para{Joint model.} The joint model reads each sentence only once, with a single shared encoder, and adds two output layers on top of it, as shown at the bottom of Figure~\ref{fig:arch}. The tagging head predicts BIO tags as in the pipeline. The sentiment head predicts the polarity of each aspect from the average of the vectors of the pieces inside it. Both heads are trained together by minimising
+\begin{equation}
+  \mathcal{L} = \mathcal{L}_{\text{tag}} + \lambda \, \mathcal{L}_{\text{sent}}, \qquad \lambda = 1.
+\end{equation}
+During training, the sentiment head is given the correct aspect spans; at prediction time, it receives the spans found by the tagging head. Because it uses one encoder instead of two, the joint model has about half as many parameters as the pipeline.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw=accent!70,fill=accent!8,rounded corners=2pt,minimum height=0.85cm,align=center,inner sep=4pt},
+  io/.style={draw=gray!60,fill=gray!8,rounded corners=2pt,minimum height=0.85cm,align=center,inner sep=4pt},
+  head/.style={draw=barB!80,fill=barB!10,rounded corners=2pt,minimum height=0.85cm,align=center,inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]},thick,gray!70!black}
+]
+% Pipeline
+\node[anchor=west,font=\small\bfseries,text=accent] at (-0.2,1.0) {Pipeline};
+\node[io]   (s1) at (0.9,0)  {Sentence};
+\node[box]  (e1) at (3.4,0)  {Encoder 1\\(extractor)};
+\node[head] (t1) at (6.0,0)  {BIO tags\\$\rightarrow$ aspects};
+\node[box]  (e2) at (9.0,0)  {Encoder 2\\(sentence, aspect)};
+\node[head] (p1) at (12.0,0) {Polarity\\from [CLS]};
+\draw[arr] (s1) -- (e1); \draw[arr] (e1) -- (t1); \draw[arr] (t1) -- (e2); \draw[arr] (e2) -- (p1);
+% Joint model
+\node[anchor=west,font=\small\bfseries,text=accent] at (-0.2,-1.55) {Joint model};
+\node[io]   (s2) at (0.9,-2.6)  {Sentence};
+\node[box,minimum height=2.5cm] (e3) at (3.7,-2.6) {Shared\\encoder};
+\node[head] (t2) at (7.2,-1.75)  {Tagging head\\(BIO tags)};
+\node[head] (p2) at (7.2,-3.45)  {Sentiment head\\(mean of span pieces)};
+\node[io]   (o2) at (11.0,-2.6) {(aspect, polarity)\\pairs};
+\draw[arr] (s2) -- (e3);
+\draw[arr] (e3.east |- t2) -- (t2); \draw[arr] (e3.east |- p2) -- (p2);
+\draw[arr] (t2.east) -- (o2.west); \draw[arr] (p2.east) -- (o2.west);
+\draw[arr,dashed] (t2.south) -- node[right,font=\scriptsize]{spans} (p2.north);
+\end{tikzpicture}
+\caption{Top: the pipeline, two models in sequence with no shared weights. Bottom: the joint model, one shared encoder with two heads.}
+\label{fig:arch}
+\end{figure}
+
+\para{Dictionary baseline.} To check that the neural models are worth their cost, I also use a simple method with no neural network. It stores every aspect term seen in the training data, marks the longest stored term found at each position of a test sentence, and gives every aspect the most common polarity in the training set, which is positive.
+
+\subsection{Training}
+
+All neural models share the same training settings, listed in Table~\ref{tab:hyper}. The learning rate rises linearly during the first 10\% of training and then decreases linearly. After each epoch, the model is scored on the validation set and the best epoch is kept. The score used is extraction F1 for the extractor, macro-F1 for the classifier and end-to-end F1 for the joint model. Each configuration is trained with five seeds (13, 42, 2026, 7 and 99). The seed changes the starting values of the new layers, the validation split and the order of the batches.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{ll@{\hspace{1.5em}}ll}
+\toprule
+Setting & Value & Setting & Value \\
+\midrule
+Optimiser       & AdamW              & Epochs                 & 5 (best kept) \\
+Learning rate   & $3 \times 10^{-5}$ & Batch size             & 16 \\
+Weight decay    & 0.01               & Maximum input length   & 128 pieces \\
+Warm-up         & first 10\% of steps & Dropout  & 0.1 \\
+Gradient clipping & 1.0              & Joint loss weight $\lambda$ & 1 \\
+Encoder         & BERT-base or RoBERTa-base & Validation & 10\% of training \\
+\bottomrule
+\end{tabular}
+\caption{Training settings shared by all neural models.}
+\label{tab:hyper}
+\end{table}
+
+\subsection{Evaluation}
+
+I report three metrics. Extraction F1 counts a predicted aspect as correct only when its span matches a reference span exactly. Sentiment accuracy and macro-F1 measure the classifier on its own, given the correct aspects. End-to-end F1 is the strictest: a prediction counts only when both the span and the polarity are right. It is also the metric that matters most in practice, since a user only sees the final output. Differences between two configurations are tested with paired t-tests over the five seeds they share.
+
+\subsection{Implementation}
+
+The code is written in Python with PyTorch and Hugging Face Transformers. It is organised as a repository with configuration files, a data pipeline, the three models, a script that runs all experiments and 47 unit tests. A Docker image packages the Streamlit demo, and a GitHub Actions check builds this image, runs the tests inside it and starts the demo after every change to the code. Training ran on a single NVIDIA T4 GPU on Google Colab and took about 5 minutes per pipeline run on laptops and 10 minutes on both domains. I developed the project with the help of an AI coding assistant, Claude by Anthropic, which I used to write code, analysis scripts and drafts. I ran all the experiments myself, and I checked and interpreted every result reported here.
+
+% =====================================================================
+\section{Experiments}
+
+\subsection{Setup}
+
+All experiments start from the same reference configuration, the BERT pipeline trained on laptops, and change one factor at a time: the architecture, by switching to the joint model; the encoder, by switching to RoBERTa; or the training domain, by training on restaurants or on both domains. Every model is tested on both SemEval test sets, so the models trained on laptops also give an out-of-domain score on restaurants. Each neural configuration is averaged over five seeds. The final model combines the two choices that worked best, RoBERTa and training on both domains, and was trained once.
+
+\subsection{Learning-rate search}
+\label{sec:lr}
+
+The reference model, the BERT pipeline trained on laptops, was trained with three learning rates, $2 \times 10^{-5}$, $3 \times 10^{-5}$ and $5 \times 10^{-5}$, which are the values recommended for BERT~\cite{devlin2019}. Each rate was trained with three seeds (13, 42 and 2026) and the rates were compared on the validation set only, so that the test set played no part in the choice. Table~\ref{tab:lr} reports the best validation score of each model over its five epochs.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+Learning rate & Validation extraction F1 & Validation sentiment macro-F1 \\
+\midrule
+$2 \times 10^{-5}$ & 0.805\,{\scriptsize$\pm$.033} & 0.730\,{\scriptsize$\pm$.018} \\
+$3 \times 10^{-5}$, used in all experiments & 0.815\,{\scriptsize$\pm$.035} & 0.740\,{\scriptsize$\pm$.009} \\
+$5 \times 10^{-5}$ & 0.821\,{\scriptsize$\pm$.046} & 0.751\,{\scriptsize$\pm$.036} \\
+\bottomrule
+\end{tabular}
+\caption{Learning-rate search on the validation set: mean $\pm$ standard deviation over 3 seeds.}
+\label{tab:lr}
+\end{table}
+
+The lowest rate is slightly but consistently worse: compared with $3 \times 10^{-5}$, it loses 0.9 points of extraction F1 on every seed ($p = 0.04$, paired t-test). The highest rate gives slightly higher averages, but its gains of 0.6 and 1.1 points are not significant ($p = 0.47$ and $p = 0.59$) and its results vary more from one seed to the next. I therefore kept $3 \times 10^{-5}$ for all experiments. With only three seeds, this search can rule out a clearly better rate but cannot separate rates that are this close.
+
+\subsection{Results}
+
+Table~\ref{tab:results} reports end-to-end F1, extraction F1 and sentiment accuracy for every configuration, as the mean and standard deviation over seeds.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Laptops test} & \multicolumn{3}{c}{Restaurants test} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Model (training data) & \hd{End-to-end\\F1} & \hd{Extraction\\F1} & \hd{Sentiment\\accuracy} & \hd{End-to-end\\F1} & \hd{Extraction\\F1} & \hd{Sentiment\\accuracy} \\
+\midrule
+Dictionary baseline (laptops) & 0.347 & 0.556 & 0.535 & 0.159 & 0.223 & 0.650 \\
+BERT pipeline, reference (laptops) & 0.614\,{\scriptsize$\pm$.007} & 0.786\,{\scriptsize$\pm$.010} & 0.768\,{\scriptsize$\pm$.011} & 0.302\,{\scriptsize$\pm$.029} & 0.329\,{\scriptsize$\pm$.031} & 0.796\,{\scriptsize$\pm$.007} \\
+BERT joint (laptops) & 0.575\,{\scriptsize$\pm$.006} & 0.717\,{\scriptsize$\pm$.006} & 0.769\,{\scriptsize$\pm$.009} & 0.316\,{\scriptsize$\pm$.055} & 0.334\,{\scriptsize$\pm$.056} & 0.804\,{\scriptsize$\pm$.010} \\
+RoBERTa pipeline (laptops) & 0.683\,{\scriptsize$\pm$.011} & 0.833\,{\scriptsize$\pm$.006} & 0.812\,{\scriptsize$\pm$.012} & 0.508\,{\scriptsize$\pm$.023} & 0.552\,{\scriptsize$\pm$.024} & 0.836\,{\scriptsize$\pm$.008} \\
+BERT pipeline (restaurants) & 0.268\,{\scriptsize$\pm$.039} & 0.329\,{\scriptsize$\pm$.050} & 0.763\,{\scriptsize$\pm$.007} & 0.729\,{\scriptsize$\pm$.013} & 0.860\,{\scriptsize$\pm$.007} & 0.837\,{\scriptsize$\pm$.006} \\
+BERT pipeline (both) & 0.622\,{\scriptsize$\pm$.016} & 0.793\,{\scriptsize$\pm$.010} & 0.778\,{\scriptsize$\pm$.014} & 0.750\,{\scriptsize$\pm$.006} & 0.870\,{\scriptsize$\pm$.007} & 0.853\,{\scriptsize$\pm$.007} \\
+\midrule
+\textbf{Final: RoBERTa pipeline (both)} & \textbf{0.685} & 0.831 & 0.823 & \textbf{0.783} & 0.882 & 0.876 \\
+\bottomrule
+\end{tabular}
+\caption{Test results. Neural models: mean $\pm$ standard deviation over 5 seeds, except the final model (1 run). The dictionary baseline is deterministic.}
+\label{tab:results}
+\end{table}
+
+\para{Baseline.} The dictionary baseline reaches 0.347 end-to-end F1 on laptops. Simply remembering aspect words from the training data is enough to find more than half of the aspects, with an extraction F1 of 0.556, but always predicting `positive' gives a sentiment accuracy of only 0.535. The BERT pipeline almost doubles the end-to-end score, to 0.614, which shows that the neural approach is worth its cost.
+
+\para{Ablation 1, RQ1: pipeline or joint model.} On laptops, the joint model is 3.9 points worse than the pipeline end-to-end, with $p = 0.0011$ in a paired t-test. This loss comes entirely from extraction, which drops by 6.9 points ($p = 0.0001$), while sentiment accuracy does not change: it moves by only $+0.1$ point ($p = 0.87$). On restaurants, the differences are not significant. Sharing one encoder therefore lowers extraction quality without helping sentiment. In return, the joint model is half the size and reads each sentence only once.
+
+\para{Ablation 2, RQ2: BERT or RoBERTa.} RoBERTa improves every metric on laptops: $+6.8$ points end-to-end ($p = 0.0006$), $+4.7$ points on extraction ($p = 0.0001$) and $+4.5$ points on sentiment ($p = 0.0035$). It also handles a new domain much better. Trained on laptops only, it reaches 0.552 extraction F1 on restaurants, against 0.329 for BERT ($p = 0.0006$).
+
+\para{Ablation 3, RQ2: training domain.} A model trained on one domain performs poorly on the other. Extraction F1 falls from 0.79 to 0.33 when a laptop model is tested on restaurants, and from 0.86 to 0.33 in the opposite direction, while sentiment accuracy stays between 0.76 and 0.80. Training on both domains, on the other hand, costs nothing on laptops, where the end-to-end difference of $+0.8$ points is not significant ($p = 0.59$), and it gives the best BERT score on restaurants (0.750).
+
+\para{Stability across seeds.} Within a domain, the standard deviation over seeds stays around one point, so the differences reported above are larger than the variation caused by the seed. Out of domain, it reaches five points, which is why comparisons based on a single run would not be reliable there.
+
+\subsection{Out-of-domain test on premium fashion, RQ3}
+\label{sec:fashion}
+
+On the 118 labelled premium fashion sentences, the final model reaches 0.595 end-to-end F1, 0.635 extraction F1 and 0.915 sentiment accuracy in a single run. For comparison, the BERT pipeline trained on laptops reaches 0.578, 0.688 and 0.831, and the dictionary baseline 0.394, 0.511 and 0.644. With only 59 aspects, gaps of a few points could be due to chance. The clearest signals are the 8-point gap in sentiment accuracy, in favour of the final model, and the 5-point gap in extraction, in favour of the BERT model.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar=3pt, bar width=20pt, width=0.85\textwidth, height=6cm,
+  symbolic x coords={Laptops,Restaurants,Premium fashion},
+  xtick=data, ymin=0.5, ymax=1.0, ytick={0.5,0.6,0.7,0.8,0.9,1.0},
+  ylabel={Score}, ymajorgrids, grid style={gray!25},
+  enlarge x limits=0.25,
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=2,draw=none,font=\small,/tikz/every even column/.append style={column sep=1em}},legend image code/.code={\draw[#1,draw=none] (0cm,-0.1cm) rectangle (0.3cm,0.12cm);},
+  nodes near coords, nodes near coords style={font=\scriptsize,/pgf/number format/fixed,/pgf/number format/precision=3},
+  tick label style={font=\small}, axis line style={gray!60}
+]
+\addplot[fill=barA,draw=none] coordinates {(Laptops,0.831) (Restaurants,0.882) (Premium fashion,0.635)};
+\addplot[fill=barB,draw=none] coordinates {(Laptops,0.823) (Restaurants,0.876) (Premium fashion,0.915)};
+\legend{Extraction F1, Sentiment accuracy}
+\end{axis}
+\end{tikzpicture}
+\caption{Test scores of the final model on each test set, from a single run. Sentiment carries over to premium fashion; extraction does not.}
+\label{fig:transfer}
+\end{figure}
+
+Figure~\ref{fig:transfer} shows the main result of this test: sentiment classification carries over to the new domain, but aspect extraction does not. Between restaurants and fashion, the final model loses 25 points of extraction F1 while it gains 4 points of sentiment accuracy. On fashion, the model with the best SemEval scores even extracts aspects less well than the BERT laptop model. Section~\ref{sec:errors} shows that this is mainly because it labels product names as aspects.
+
+To see what the model reports at a larger scale, I applied it to all 10,434 fashion sentences. It finds at least one aspect in 4,906 of them, with 1,883 different aspects once they are lowercased and reduced to the singular. The aspects customers praise most are look, fit and quality, which are positive 96\%, 87\% and 86\% of the time. The most criticised are battery, band and strap, which are positive only 25\%, 32\% and 37\% of the time. In other words, customers are happy with how premium products look and feel, but less so with practical parts such as watch batteries and straps. Since these counts include the model's own errors, they show trends rather than exact values.
+
+% =====================================================================
+\section{Error Analysis}
+\label{sec:errors}
+
+Two thirds of the final model's errors come from finding aspects rather than judging them, and premium fashion adds a problem of its own: product names labelled as aspects. This section first explains how the errors were collected, then counts them and describes the main patterns.
+
+\subsection{Method}
+
+I analysed the errors of the final model on its three test sets: 45 errors chosen at random from the 264 on laptops, 45 from the 315 on restaurants and all 52 errors on premium fashion, 142 in total. A sentence with several mistakes counts several times. For each sentence, I compared the reference and predicted aspect--polarity pairs and gave each difference one of four types. A boundary error means the spans overlap but cover different words; a wrong polarity means the span is right but the polarity is not; a missed aspect is a reference aspect that was not found; and an extra aspect is a predicted aspect that does not appear in the reference. Each error was then given a more detailed category. Simple rules produced a first draft, and an LLM-assisted second pass changed 51 of the 142 categories, giving a written reason for each change. I checked these 51 changes and agreed with all of them. The errors, their categories and the reasons are available in the repository, in \texttt{data/errors/errors\_reviewed.csv}.
+
+\subsection{Quantitative breakdown}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Error family & Laptops & Restaurants & Premium fashion & Total & Share \\
+\midrule
+Extra aspect & 8 & 7 & 33 & 48 & 34\% \\
+Sentiment error                     & 9 & 15 & 3 & 27 & 19\% \\
+Boundary error                      & 9 & 13 & 4 & 26 & 18\% \\
+Missed aspect                       & 7 & 6 & 8 & 21 & 15\% \\
+Debatable reference label           & 12 & 4 & 4 & 20 & 14\% \\
+\midrule
+\textbf{Total} & 45 & 45 & 52 & 142 & 100\% \\
+\bottomrule
+\end{tabular}
+\caption{Errors by family and test set. Figure~\ref{fig:errors} breaks them down into eleven detailed categories.}
+\label{tab:errors}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, bar width=9pt, width=0.62\textwidth, height=8.2cm,
+  xmin=0, xmax=28, xlabel={Number of errors},
+  symbolic y coords={
+    {Sentiment: negation or contrast},
+    {Missed: verb or action},
+    {Missed: multi-word or rare term},
+    {Extra: verb or action},
+    {Missed: other},
+    {Sentiment: neutral read as opinion},
+    {Sentiment: sarcasm, subtle wording},
+    {Extra: word that is not judged},
+    {Debatable reference label},
+    {Extra: product name},
+    {Boundary: too many or too few words}},
+  ytick=data, y dir=normal,
+  tick label style={font=\small}, xmajorgrids, grid style={gray!25},
+  legend style={at={(0.98,0.03)},anchor=south east,font=\small,draw=none,fill=white,fill opacity=0.9},
+  axis line style={gray!60}
+]
+\addplot[fill=barA,draw=none] coordinates {(2,{Sentiment: negation or contrast}) (1,{Missed: verb or action}) (3,{Missed: multi-word or rare term}) (1,{Extra: verb or action}) (3,{Missed: other}) (4,{Sentiment: neutral read as opinion}) (3,{Sentiment: sarcasm, subtle wording}) (5,{Extra: word that is not judged}) (12,{Debatable reference label}) (2,{Extra: product name}) (9,{Boundary: too many or too few words})};
+\addplot[fill=barC,draw=none] coordinates {(1,{Sentiment: negation or contrast}) (3,{Missed: verb or action}) (1,{Missed: multi-word or rare term}) (2,{Extra: verb or action}) (2,{Missed: other}) (7,{Sentiment: neutral read as opinion}) (7,{Sentiment: sarcasm, subtle wording}) (4,{Extra: word that is not judged}) (4,{Debatable reference label}) (1,{Extra: product name}) (13,{Boundary: too many or too few words})};
+\addplot[fill=barB,draw=none] coordinates {(0,{Sentiment: negation or contrast}) (0,{Missed: verb or action}) (2,{Missed: multi-word or rare term}) (5,{Extra: verb or action}) (6,{Missed: other}) (0,{Sentiment: neutral read as opinion}) (3,{Sentiment: sarcasm, subtle wording}) (11,{Extra: word that is not judged}) (4,{Debatable reference label}) (17,{Extra: product name}) (4,{Boundary: too many or too few words})};
+\legend{Laptops, Restaurants, Premium fashion}
+\end{axis}
+\end{tikzpicture}
+\caption{Errors of the final model by detailed category and test set (142 errors).}
+\label{fig:errors}
+\end{figure}
+
+Extraction errors, meaning extra, boundary and missed aspects, make up 95 of the 142 errors, or 67\%, against 27 sentiment errors, or 19\%. This matches the results of Section~4: sentiment classification is the stronger step, and extraction is what limits the end-to-end score. The mix of errors also differs by domain. Restaurants produce the most sentiment and boundary errors, because of long dish names and descriptive wording. On premium fashion, 33 of the 52 errors are extra aspects, while on laptops the largest group is debatable reference labels, with 12 of 45.
+
+\subsection{Qualitative analysis and failure modes}
+
+\para{Product names labelled as aspects: 20 errors, 17 of them on fashion.} The model marks the product itself as an aspect, as in ``These earrings are of great quality'', ``This dress is so beautiful'' or ``The watch is beautiful!!!''. The word `earrings' alone accounts for six errors. Under the SemEval guidelines, the product as a whole is not an aspect, but in the restaurant data dishes are: in ``the pasta was great'', `pasta' is labelled as an aspect. Having seen restaurant reviews, the final model learned that the name of the item being praised is an aspect, and it applies this rule to fashion items. Among the most frequent extra aspects on the same sentences, the BERT model trained only on laptops produces a product name 3 times, against 11 times for the final model, which explains why it extracts better on fashion despite its weaker SemEval scores. Adding a training domain has therefore hurt performance on a third one, a case of negative transfer.
+
+\para{Words mentioned without an opinion: 20 errors.} The model also marks nouns that look like features but carry no opinion in the sentence: `temps' in ``both locations the temps were in the teens'', `deck' in ``will cover a lot of space on our deck'' and `table' in ``my order is on my table within 10 minutes''. Out of context these words could be aspects, but the model does not check whether the reviewer actually gives an opinion about them.
+
+\para{Boundary errors: 26 errors.} Here the model finds the right aspect but cuts it differently from the reference: `aluminum' instead of `anodized aluminum', `pizza' instead of `twist on pizza', or `embroidery on the dirndl' instead of `embroidery'. Some of these errors come from words joined by a slash, such as `sushi/sashimi' or `beading/glitter', and others from long dish names such as ``Mediterranean salads layered with beets, goat cheese and walnuts''. Because spans must match exactly, each near miss counts twice in end-to-end terms, as one missed and one extra aspect, so a metric that accepts overlapping spans would give noticeably higher scores.
+
+\para{Verbs as aspects: 12 errors.} SemEval annotators sometimes label verbs such as `works', `performed', `dining' or `billed' as aspects, and the model is inconsistent with them: it misses 4 and adds 8 that are not in the reference, such as `seated', `shipped', `assemble' and `wear'. Both kinds of error come from the same unclear point in the guidelines.
+
+\para{Sentiment errors: 27 errors.} Three patterns stand out. The first is sarcasm and indirect wording. In ``if you are looking for a nice looking bag with supple leather and comfortable straps, this is not the bag for you'', the model rates `leather' and `straps' as positive instead of negative, and it reads ``I don't know what some people who rave about this hot dog are talking about'' as neutral. The second is comparison: in ``the food is mediocre for the prices'', `prices' is left neutral. The third is neutral text read as an opinion, mostly in restaurant menu descriptions such as ``Entrees include classics like lasagna'', where the model predicts positive. Spelling mistakes also cause errors: ``The baterry is very longer'' is rated neutral.
+
+\para{Rare terms missed: 6 errors.} Brand and technical names that never appear in the training data are often missed, such as `i5' in ``Not as fast as I would have expected for an i5'', `itune', or `negative face' on a watch.
+
+\para{Debatable reference labels: 20 errors, 12 of them on laptops.} In about one error in seven, the model's output is arguably correct. Some clear opinions are missing from the reference, as in ``the heat is much better'' or ``the icing MADE this cake'', and some reference polarities are questionable: `XP' is labelled neutral in ``Unfortunately, it runs XP'', and `software' is labelled neutral in ``found no issues with software''. Part of the measured error on laptops is therefore noise in the annotations, which puts a ceiling on the score any model can reach.
+
+\subsection{What the errors suggest}
+
+Taken together, these errors call for targeted fixes rather than a bigger model. A small amount of labelled fashion data, or a filter for product names, would address the most common fashion error. Extracting whole spans instead of tagging word by word could reduce boundary errors, and training the classifier on more examples of sarcasm and comparison could reduce sentiment errors. Finally, a metric that accepts overlapping spans would help separate real failures from small disagreements about where an aspect starts and ends.
+
+% =====================================================================
+\section{Discussion}
+
+\para{Main findings.} The answers to the three research questions point to the same conclusion: the two steps of ABSA behave very differently. Sentiment classification is robust. It changes little with the architecture, works across domains and reaches 0.915 accuracy on a domain it never saw in training, because opinion words such as `great', `cheap' or `peeling' are used in the same way for many kinds of products. Aspect extraction is fragile. It depends on each domain's vocabulary and on annotation conventions, so it explains both the gaps between configurations and the drop under domain shift. For RQ1, sharing one encoder hurts precisely this fragile step, so a pipeline is the better choice when extraction quality matters, and a joint model when size and speed matter more. For RQ2, a stronger pre-trained encoder helps most when in-domain data is missing: RoBERTa's advantage is largest out of domain. For RQ3, adding a training domain is not always helpful, since the restaurant data taught the model a convention that is wrong for fashion: that the item itself is an aspect.
+
+\para{Limitations.} The premium fashion test set is small, with 118 sentences and 59 aspects. It was labelled with the help of an LLM and reviewed by one person, without a second annotator to measure agreement, so its results should be read as indications rather than firm conclusions. Products priced at \$150 or more on Amazon are an approximation of premium fashion, not true luxury, since the large luxury houses rarely sell on Amazon. The final model and the fashion comparisons rest on a single run. Apart from the learning rate, which was searched over three values, the hyperparameters were not tuned, and the weight $\lambda$ in the joint model's loss was fixed at 1. Finally, exact span matching penalises boundary differences that a human reader would accept.
+
+\para{Ethical considerations.} The reviews are public and were used without any user identifiers. Opinion mining at scale can still be used to monitor or target customers, so it should respect the platforms' terms of use and privacy law. The model's errors also have consequences: labelling the product itself as an aspect, or misreading sarcasm, can give a wrong picture of what customers think. Results used for business decisions should therefore be checked by people and reported together with their error rates. Lastly, the training data covers only English reviews of laptops and restaurants, so customers who write in other languages, in dialects or with non-standard spelling are served less well, as the spelling examples in Section~\ref{sec:errors} show.
+
+% =====================================================================
+\section{Conclusion and Future Work}
+
+In this project, I compared a pipeline and a joint model for aspect-based sentiment analysis, using five seeds, three ablations and significance tests. The pipeline performs better, with 0.614 against 0.575 end-to-end F1 on laptops ($p = 0.001$), RoBERTa adds 6.8 points over BERT, and training on both SemEval domains gives a single model that works well on both. The final model reaches 0.685 end-to-end F1 on laptops, 0.783 on restaurants and 0.595 on a new set of premium fashion reviews. On fashion, sentiment carries over well, with 0.915 accuracy, but extraction does not, at 0.635. The error analysis places most failures in extraction: product names labelled as aspects, words mentioned without an opinion, and span boundaries.
+
+These results suggest four directions for future work. First, a few hundred labelled fashion sentences, or further pre-training on fashion reviews~\cite{gururangan2020}, should help with the fashion vocabulary and the product-name problem. Second, span-based extraction~\cite{hu2019} and a metric that accepts overlapping spans would reduce boundary errors and measure them more fairly. Third, a larger fashion test set, labelled by two annotators with an agreement score, would make the out-of-domain results conclusive. Fourth, tuning the weight $\lambda$ in the joint model's loss could narrow its gap with the pipeline while keeping its advantage in size and speed.
+
+% =====================================================================
+\clearpage
+\titleformat{name=\section,numberless}{\centering\Large\bfseries}{}{0pt}{}
+\renewcommand{\refname}{Bibliography}
+\addcontentsline{toc}{section}{Bibliography}
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{2pt}
+
+\bibitem{pontiki2014} M.~Pontiki, D.~Galanis, J.~Pavlopoulos, H.~Papageorgiou, I.~Androutsopoulos, and S.~Manandhar. SemEval-2014 Task 4: Aspect Based Sentiment Analysis. In \emph{Proceedings of the 8th International Workshop on Semantic Evaluation (SemEval 2014)}, pages 27--35, 2014.
+
+\bibitem{pontiki2015} M.~Pontiki, D.~Galanis, H.~Papageorgiou, S.~Manandhar, and I.~Androutsopoulos. SemEval-2015 Task 12: Aspect Based Sentiment Analysis. In \emph{Proceedings of the 9th International Workshop on Semantic Evaluation (SemEval 2015)}, pages 486--495, 2015.
+
+\bibitem{pontiki2016} M.~Pontiki, D.~Galanis, H.~Papageorgiou, I.~Androutsopoulos, S.~Manandhar, M.~AL-Smadi, et al. SemEval-2016 Task 5: Aspect Based Sentiment Analysis. In \emph{Proceedings of the 10th International Workshop on Semantic Evaluation (SemEval-2016)}, pages 19--30, 2016.
+
+\bibitem{hu2004} M.~Hu and B.~Liu. Mining and Summarizing Customer Reviews. In \emph{Proceedings of the 10th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining (KDD 2004)}, pages 168--177, 2004.
+
+\bibitem{devlin2019} J.~Devlin, M.-W.~Chang, K.~Lee, and K.~Toutanova. BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding. In \emph{Proceedings of NAACL-HLT 2019}, pages 4171--4186, 2019.
+
+\bibitem{liu2019} Y.~Liu, M.~Ott, N.~Goyal, J.~Du, M.~Joshi, D.~Chen, O.~Levy, M.~Lewis, L.~Zettlemoyer, and V.~Stoyanov. RoBERTa: A Robustly Optimized BERT Pretraining Approach. \emph{arXiv preprint arXiv:1907.11692}, 2019.
+
+\bibitem{sun2019} C.~Sun, L.~Huang, and X.~Qiu. Utilizing BERT for Aspect-Based Sentiment Analysis via Constructing Auxiliary Sentence. In \emph{Proceedings of NAACL-HLT 2019}, pages 380--385, 2019.
+
+\bibitem{xu2019} H.~Xu, B.~Liu, L.~Shu, and P.~S.~Yu. BERT Post-Training for Review Reading Comprehension and Aspect-based Sentiment Analysis. In \emph{Proceedings of NAACL-HLT 2019}, pages 2324--2335, 2019.
+
+\bibitem{li2019} X.~Li, L.~Bing, W.~Zhang, and W.~Lam. Exploiting BERT for End-to-End Aspect-based Sentiment Analysis. In \emph{Proceedings of the 5th Workshop on Noisy User-generated Text (W-NUT 2019)}, pages 34--41, 2019.
+
+\bibitem{hu2019} M.~Hu, Y.~Peng, Z.~Huang, D.~Li, and Y.~Lv. Open-Domain Targeted Sentiment Analysis via Span-Based Extraction and Classification. In \emph{Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics (ACL 2019)}, pages 537--546, 2019.
+
+\bibitem{zhang2019} C.~Zhang, Q.~Li, and D.~Song. Aspect-based Sentiment Classification with Aspect-specific Graph Convolutional Networks. In \emph{Proceedings of EMNLP-IJCNLP 2019}, pages 4568--4578, 2019.
+
+\bibitem{zhang2022} W.~Zhang, X.~Li, Y.~Deng, L.~Bing, and W.~Lam. A Survey on Aspect-Based Sentiment Analysis: Tasks, Methods, and Challenges. \emph{IEEE Transactions on Knowledge and Data Engineering}, 35(11):11019--11038, 2023.
+
+\bibitem{hou2024} Y.~Hou, J.~Li, Z.~He, A.~Yan, X.~Chen, and J.~McAuley. Bridging Language and Items for Retrieval and Recommendation. \emph{arXiv preprint arXiv:2403.03952}, 2024.
+
+\bibitem{gururangan2020} S.~Gururangan, A.~Marasovi\'{c}, S.~Swayamdipta, K.~Lo, I.~Beltagy, D.~Downey, and N.~A.~Smith. Don't Stop Pretraining: Adapt Language Models to Domains and Tasks. In \emph{Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics (ACL 2020)}, pages 8342--8360, 2020.
+
+\bibitem{wang2016} Y.~Wang, M.~Huang, X.~Zhu, and L.~Zhao. Attention-based LSTM for Aspect-level Sentiment Classification. In \emph{Proceedings of EMNLP 2016}, pages 606--615, 2016.
+
+\bibitem{reimers2017} N.~Reimers and I.~Gurevych. Reporting Score Distributions Makes a Difference: Performance Study of LSTM-networks for Sequence Tagging. In \emph{Proceedings of EMNLP 2017}, pages 338--348, 2017.
+
+\bibitem{dror2018} R.~Dror, G.~Baumer, S.~Shlomov, and R.~Reichart. The Hitchhiker's Guide to Testing Statistical Significance in Natural Language Processing. In \emph{Proceedings of the 56th Annual Meeting of the Association for Computational Linguistics (ACL 2018)}, pages 1383--1392, 2018.
+
+\end{thebibliography}
+
+\end{document}

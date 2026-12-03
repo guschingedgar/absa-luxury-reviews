@@ -9,3 +9,11 @@ data/processed/*.jsonl
 *.bin
 *.safetensors
 .DS_Store
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.fls
+report/*.fdb_latexmk
+report/report.pdf
