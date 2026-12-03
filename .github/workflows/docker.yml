@@ -1,0 +1,36 @@
+# Builds the Docker image on every push and checks that it really works:
+# the unit tests pass inside the image, and the Streamlit demo starts and answers.
+name: Docker build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # also lets you start it by hand from the Actions tab
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t absa-demo .
+
+      - name: Run the unit tests inside the image
+        run: docker run --rm absa-demo python -m pytest -q
+
+      - name: Start the demo and check that it answers
+        run: |
+          docker run -d --name demo -p 8501:8501 absa-demo
+          # Streamlit needs a few seconds to start; try for up to 60 seconds
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8501/_stcore/health; then
+              echo " -> the demo is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The demo did not start in time. Container logs:"
+          docker logs demo
+          exit 1
