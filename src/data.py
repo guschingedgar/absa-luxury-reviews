@@ -146,6 +146,7 @@ def pad_batch(batch: list[dict], pad_token_id: int = 0) -> dict[str, torch.Tenso
     longest = max(len(item["input_ids"]) for item in batch)
 
     def pad(seq: list[int], value: int) -> list[int]:
+        """Add `value` at the end of `seq` until it is as long as the longest item."""
         return seq + [value] * (longest - len(seq))
 
     out = {

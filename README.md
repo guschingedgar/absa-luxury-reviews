@@ -119,6 +119,8 @@ Results are the mean ± standard deviation over 5 seeds (13, 42, 2026, 7, 99), a
 
 ## Demo
 
+**Online demo: https://absa-luxury-reviews.streamlit.app** (Streamlit Community Cloud, CPU; if the app has been asleep, the first load takes about a minute).
+
 A Streamlit app with five tabs: *Read a review* (aspects highlighted with their sentiment and confidence), *Under the hood* (the B/I/O tag of every word and the classifier's probabilities), *Experiments* (the results and the domain-shift chart), *Premium fashion* (opinions per aspect over 10,434 sentences) and *Read a pile of reviews* (upload a CSV and get a summary per aspect).
 
 ```bash
@@ -128,6 +130,8 @@ streamlit run app.py
 ```
 
 Section 16 of the training notebook starts the demo directly from Colab, with a temporary public link.
+
+The online version runs [`deploy/streamlit_app.py`](deploy/streamlit_app.py) with [`deploy/requirements.txt`](deploy/requirements.txt): it downloads the final model from the public Hugging Face repository [`guschingedgar/absa-luxury-roberta`](https://huggingface.co/guschingedgar/absa-luxury-roberta) (uploaded by section 17 of the training notebook), then starts `app.py`.
 
 ## Docker
 
@@ -172,6 +176,7 @@ Then open http://localhost:8501. A GitHub Actions check ([`.github/workflows/doc
 ├── tests/                              # 47 unit tests
 ├── docs/                               # plan, annotation guidelines, baseline scores
 ├── report/                             # LaTeX source of the report
+├── deploy/                             # entry point and packages for the online demo
 ├── app.py                              # Streamlit demo
 ├── Dockerfile
 ├── requirements.txt

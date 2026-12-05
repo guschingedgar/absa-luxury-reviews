@@ -344,7 +344,8 @@ def summarise(predictions: list[list[dict]]) -> pd.DataFrame:
 
 def ranked_lists(summary: pd.DataFrame) -> str:
     """Most praised and most criticised aspects, side by side."""
-    def items(frame):
+    def items(frame: pd.DataFrame) -> str:
+        """One list item per aspect."""
         return "".join(f'<li>{html.escape(r.aspect)} <span>{r.share_positive:.0%} positive, '
                        f'{r.mentions} mention{"s" if r.mentions != 1 else ""}</span></li>' for r in frame.itertuples())
     praised = summary.sort_values("share_positive", ascending=False).head(5)

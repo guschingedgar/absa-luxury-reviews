@@ -25,11 +25,13 @@ import random
 import time
 from pathlib import Path
 
+from collections.abc import Callable, Iterator
+
 import torch
 import yaml
 from torch import nn
-from torch.utils.data import DataLoader
-from transformers import get_linear_schedule_with_warmup
+from torch.utils.data import DataLoader, Dataset
+from transformers import PreTrainedTokenizerBase, get_linear_schedule_with_warmup
 
 from models.advanced import JointABSA
 from models.baseline import AspectExtractor, AspectSentimentClassifier
@@ -91,7 +93,9 @@ def sentence_id(asc_example: dict) -> str:
     return asc_example["id"].rsplit("_", 1)[0]
 
 
-def split_train_val(ate: list[dict], asc: list[dict], val_fraction: float, seed: int):
+def split_train_val(
+    ate: list[dict], asc: list[dict], val_fraction: float, seed: int
+) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
     """Hold out a fraction of the training SENTENCES for validation.
 
     We split by sentence, so an aspect example never ends up in validation while
@@ -114,7 +118,15 @@ def split_train_val(ate: list[dict], asc: list[dict], val_fraction: float, seed:
 # ---------------------------------------------------------------- training
 
 
-def train_model(model, dataset, collate_fn, compute_loss, evaluate_fn, cfg: dict, device):
+def train_model(
+    model: nn.Module,
+    dataset: Dataset,
+    collate_fn: Callable[[list], dict],
+    compute_loss: Callable[[nn.Module, dict], torch.Tensor],
+    evaluate_fn: Callable[[nn.Module], float],
+    cfg: dict,
+    device: torch.device,
+) -> tuple[nn.Module, list[dict]]:
     """Generic training loop, used for all three models.
 
     Args:
@@ -170,7 +182,7 @@ def train_model(model, dataset, collate_fn, compute_loss, evaluate_fn, cfg: dict
     return model, history
 
 
-def classification_loss(model, batch) -> torch.Tensor:
+def classification_loss(model: nn.Module, batch: dict) -> torch.Tensor:
     """Loss for the pipeline models.
 
     Flattening makes the same line work for both: the highlighter's
@@ -180,10 +192,11 @@ def classification_loss(model, batch) -> torch.Tensor:
     return loss_fn(logits.reshape(-1, logits.size(-1)), batch["labels"].reshape(-1))
 
 
-def make_joint_loss(sentiment_weight: float):
+def make_joint_loss(sentiment_weight: float) -> Callable[[nn.Module, dict], torch.Tensor]:
     """Loss for the joint model: tagging loss + weight * sentiment loss."""
 
-    def joint_loss(model, batch) -> torch.Tensor:
+    def joint_loss(model: nn.Module, batch: dict) -> torch.Tensor:
+        """Loss of one batch for the joint model."""
         out = model(batch["input_ids"], batch["attention_mask"], batch["spans"])
         tagging = loss_fn(out["bio_logits"].reshape(-1, 3), batch["labels"].reshape(-1))
         if len(batch["span_labels"]) == 0:  # no aspect in this batch
@@ -197,7 +210,9 @@ def make_joint_loss(sentiment_weight: float):
 # ---------------------------------------------------------------- prediction
 
 
-def batches(dataset, collate_fn, batch_size: int = 32):
+def batches(
+    dataset: Dataset, collate_fn: Callable[[list], dict], batch_size: int = 32
+) -> Iterator[tuple[list[int], dict]]:
     """Yield (indices, padded batch) over a dataset, in order."""
     for start in range(0, len(dataset), batch_size):
         indices = list(range(start, min(start + batch_size, len(dataset))))
@@ -214,7 +229,9 @@ def tags_from_pieces(best_labels: torch.Tensor, word_ids: list, n_words: int) ->
 
 
 @torch.no_grad()
-def predict_tags(model, examples, tokenizer, device, max_length: int) -> list[list[str]]:
+def predict_tags(
+    model: nn.Module, examples: list[dict], tokenizer: PreTrainedTokenizerBase, device: torch.device, max_length: int
+) -> list[list[str]]:
     """Pipeline highlighter: one BIO tag per word for each sentence."""
     dataset = ExtractionDataset(examples, tokenizer, max_length)
     model.eval()
@@ -227,7 +244,9 @@ def predict_tags(model, examples, tokenizer, device, max_length: int) -> list[li
 
 
 @torch.no_grad()
-def predict_polarities(model, examples, tokenizer, device, max_length: int) -> list[str]:
+def predict_polarities(
+    model: nn.Module, examples: list[dict], tokenizer: PreTrainedTokenizerBase, device: torch.device, max_length: int
+) -> list[str]:
     """Pipeline judge: positive / negative / neutral for each (sentence, aspect) example."""
     if not examples:
         return []
@@ -241,7 +260,9 @@ def predict_polarities(model, examples, tokenizer, device, max_length: int) -> l
 
 
 @torch.no_grad()
-def predict_joint(model, examples, tokenizer, device, max_length: int):
+def predict_joint(
+    model: nn.Module, examples: list[dict], tokenizer: PreTrainedTokenizerBase, device: torch.device, max_length: int
+) -> tuple[list[list[str]], list[str], list[str], dict[str, set]]:
     """Joint model: tags, polarities of the correct aspects, and predicted pairs.
 
     The encoder runs once per batch; both heads read the same vectors.
@@ -287,7 +308,14 @@ def predict_joint(model, examples, tokenizer, device, max_length: int):
 # ---------------------------------------------------------------- evaluation
 
 
-def score_predictions(ate, asc, pred_tags, gold_polarities, pred_polarities, pred_pairs):
+def score_predictions(
+    ate: list[dict],
+    asc: list[dict],
+    pred_tags: list[list[str]],
+    gold_polarities: list[str],
+    pred_polarities: list[str],
+    pred_pairs: dict[str, set],
+) -> tuple[dict, list[dict]]:
     """Compute the 3 metrics and the per-sentence rows, the same way for both models."""
     results = {
         "extraction": extraction_f1([ex["tags"] for ex in ate], pred_tags),
@@ -303,7 +331,8 @@ def score_predictions(ate, asc, pred_tags, gold_polarities, pred_polarities, pre
     # Rows for the error analysis: readable aspect words instead of word numbers
     rows = []
     for ex in ate:
-        def readable(pairs):
+        def readable(pairs: set) -> list[tuple[str, str]]:
+            """Aspect words and polarity, sorted, instead of word positions."""
             return sorted((" ".join(ex["tokens"][s:e]), polarity) for (s, e), polarity in pairs)
 
         rows.append({
@@ -316,7 +345,14 @@ def score_predictions(ate, asc, pred_tags, gold_polarities, pred_polarities, pre
     return results, rows
 
 
-def evaluate_pipeline(models, ate, asc, tokenizer, device, max_length):
+def evaluate_pipeline(
+    models: tuple[nn.Module, nn.Module],
+    ate: list[dict],
+    asc: list[dict],
+    tokenizer: PreTrainedTokenizerBase,
+    device: torch.device,
+    max_length: int,
+) -> tuple[dict, list[dict]]:
     """Run the highlighter, then the judge on what it found, and score everything."""
     extractor, classifier = models
     pred_tags = predict_tags(extractor, ate, tokenizer, device, max_length)
@@ -337,7 +373,14 @@ def evaluate_pipeline(models, ate, asc, tokenizer, device, max_length):
     return score_predictions(ate, asc, pred_tags, gold_polarities, pred_polarities, pred_pairs)
 
 
-def evaluate_joint(model, ate, asc, tokenizer, device, max_length):
+def evaluate_joint(
+    model: nn.Module,
+    ate: list[dict],
+    asc: list[dict],
+    tokenizer: PreTrainedTokenizerBase,
+    device: torch.device,
+    max_length: int,
+) -> tuple[dict, list[dict]]:
     """Run the joint model and score everything."""
     pred_tags, gold_polarities, pred_polarities, pred_pairs = predict_joint(
         model, to_joint_examples(ate, asc), tokenizer, device, max_length
@@ -348,7 +391,9 @@ def evaluate_joint(model, ate, asc, tokenizer, device, max_length):
 # ---------------------------------------------------------------- the two experiments
 
 
-def train_pipeline(cfg, data, tokenizer, device):
+def train_pipeline(
+    cfg: dict, data: tuple[list[dict], ...], tokenizer: PreTrainedTokenizerBase, device: torch.device
+) -> tuple[tuple[nn.Module, nn.Module], dict]:
     """Train the highlighter, then the judge. Returns ((extractor, classifier), history)."""
     ate_train, ate_val, asc_train, asc_val = data
     encoder, dropout, max_length = cfg["model"]["encoder"], cfg["model"]["dropout"], cfg["data"]["max_length"]
@@ -356,7 +401,8 @@ def train_pipeline(cfg, data, tokenizer, device):
 
     print("Training the aspect extractor (highlighter)...")
 
-    def extractor_score(model):
+    def extractor_score(model: nn.Module) -> float:
+        """Validation extraction F1, used to pick the best epoch."""
         predicted = predict_tags(model, ate_val, tokenizer, device, max_length)
         return extraction_f1([ex["tags"] for ex in ate_val], predicted)["f1"]
 
@@ -367,7 +413,8 @@ def train_pipeline(cfg, data, tokenizer, device):
 
     print("Training the sentiment classifier (judge)...")
 
-    def classifier_score(model):
+    def classifier_score(model: nn.Module) -> float:
+        """Validation sentiment macro-F1, used to pick the best epoch."""
         predicted = predict_polarities(model, asc_val, tokenizer, device, max_length)
         return sentiment_scores([ex["label"] for ex in asc_val], predicted)["macro_f1"]
 
@@ -378,14 +425,17 @@ def train_pipeline(cfg, data, tokenizer, device):
     return (extractor, classifier), {"extractor": extractor_history, "classifier": classifier_history}
 
 
-def train_joint(cfg, data, tokenizer, device):
+def train_joint(
+    cfg: dict, data: tuple[list[dict], ...], tokenizer: PreTrainedTokenizerBase, device: torch.device
+) -> tuple[nn.Module, dict]:
     """Train the joint model on both jobs at once. Returns (model, history)."""
     ate_train, ate_val, asc_train, asc_val = data
     max_length = cfg["data"]["max_length"]
 
     print("Training the joint model (tagging + sentiment)...")
 
-    def joint_score(model):
+    def joint_score(model: nn.Module) -> float:
+        """Validation end-to-end F1, used to pick the best epoch."""
         # Best epoch = best end-to-end F1 on validation (both jobs right)
         results, _ = evaluate_joint(model, ate_val, asc_val, tokenizer, device, max_length)
         return results["end_to_end"]["f1"]
@@ -403,7 +453,7 @@ def train_joint(cfg, data, tokenizer, device):
 # ---------------------------------------------------------------- main
 
 
-def parse_args(argv=None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Command-line options. Anything not given here comes from the config file."""
     parser = argparse.ArgumentParser(description="Train and evaluate an ABSA model")
     parser.add_argument("--config", default="configs/config.yaml")
@@ -415,7 +465,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv=None) -> dict:
+def main(argv: list[str] | None = None) -> dict:
     """Run one full experiment and return its metrics."""
     args = parse_args(argv)
     cfg = load_config(args.config)

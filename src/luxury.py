@@ -30,6 +30,7 @@ import json
 import random
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 
 # Official copy of Amazon Reviews 2023 on the Hugging Face Hub (about 2.5 GB in total)
@@ -58,7 +59,7 @@ def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
 
 
-def parse_price(value) -> float | None:
+def parse_price(value: object) -> float | None:
     """Prices come as numbers or strings like "$199.00" or "None"."""
     if value is None:
         return None
@@ -66,7 +67,7 @@ def parse_price(value) -> float | None:
     return float(match.group()) if match else None
 
 
-def stream_jsonl(filename: str):
+def stream_jsonl(filename: str) -> Iterator[dict]:
     """Download one file of the dataset (cached after the first time) and read it line by line."""
     from huggingface_hub import hf_hub_download
 
@@ -266,7 +267,7 @@ def evaluate(model_dir: Path, labels: Path, out_dir: Path | None) -> dict:
 # ---------------------------------------------------------------- command line
 
 
-def main(argv=None) -> None:
+def main(argv: list[str] | None = None) -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description="Premium fashion reviews: prepare, analyze, evaluate")
     commands = parser.add_subparsers(dest="command", required=True)
