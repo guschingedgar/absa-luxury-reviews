@@ -1,0 +1,13 @@
+# Packages for the online demo (Streamlit Community Cloud).
+# CPU-only PyTorch: the server has no GPU, and this build is several times smaller.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+transformers>=4.44
+huggingface_hub>=0.24
+pandas>=2.1
+numpy>=1.26
+pyyaml>=6.0
+scikit-learn>=1.4
+scipy>=1.12
+streamlit>=1.38
+plotly>=5.20
